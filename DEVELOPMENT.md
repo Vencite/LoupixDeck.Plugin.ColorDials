@@ -20,6 +20,10 @@ The host provides LoupixDeck.PluginSdk.dll. Keep the package reference compile-o
 
 Run scripts/deploy-dev.sh from WSL. It builds the plugin and copies its output into the current Windows user's LoupixDeck plugin directory. If LoupixDeck is running, the script quits it after a successful build and starts it again when the files are copied.
 
+## Ready-made profiles
+
+`python3 scripts/profiles.py <LoupixDeck configuration folder>` builds the packages in `profiles/` from the maintainer's saved layouts. It only reads the configuration, and stops if a layout uses another plugin, a macro or a local path. The names of the source workspaces are at the top of the script.
+
 ## Compatibility
 
 Treat plugin.json id, assembly name, command IDs, command parameter order and meaning, and settings keys as public compatibility surface. Preserve them across releases or provide a migration plan. Keep plugin.json sdkVersion aligned with PluginMetadata.SdkVersion and the SDK package. Use SdkInfo.Version when supported.

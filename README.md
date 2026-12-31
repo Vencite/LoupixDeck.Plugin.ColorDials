@@ -8,7 +8,7 @@ Turn a dial and the control moves. Press it and the control resets. The deck sho
 
 ColorDials is a plugin for [LoupixDeck](https://github.com/RadiatorTwo/LoupixDeck). It talks to both applications directly, as a control panel. It doesn't move your mouse, press keyboard shortcuts or need another program.
 
-**Jump to:** [DaVinci Resolve](#davinci-resolve) · [Capture One](#capture-one) · [Build your layout](#build-your-layout) · [Something doesn't work?](#something-doesnt-work)
+**Jump to:** [DaVinci Resolve](#davinci-resolve) · [Capture One](#capture-one) · [Ready-made profiles](#ready-made-profiles) · [Build your layout](#build-your-layout) · [Something doesn't work?](#something-doesnt-work)
 
 ## What you need
 
@@ -104,6 +104,21 @@ Zoom, position, rotation, opacity and crop for the selected clip. You can also j
 - The dials work only while Capture One is the window in front.
 
 ---
+
+## Ready-made profiles
+
+Don't want to start from zero? Take a finished profile and change what you like.
+
+| Download | What you get |
+| --- | --- |
+| [**DaVinci Resolve**](https://github.com/Vencite/LoupixDeck.Plugin.ColorDials/raw/main/profiles/ColorDials-DaVinci-Resolve.loupixprofile) | Three workspaces: **Wheels**, **Color** and **Edit**. Buttons 1, 2 and 3 below the screen open them. |
+| [**Capture One**](https://github.com/Vencite/LoupixDeck.Plugin.ColorDials/raw/main/profiles/ColorDials-Capture-One.loupixprofile) | The layout from the picture above. Button 2 opens a page where you choose what the dials do. |
+
+1. Install ColorDials and turn it on for your deck.
+2. In LoupixDeck, open **Settings > Profiles & Workspaces** and choose **Import > Import package…**
+3. Pick the file, look at the preview and import it as a copy. Your own profiles stay as they are.
+
+The profiles are made on a Razer Stream Controller, which has the same layout as the Loupedeck Live. On other decks LoupixDeck warns you, and some controls may not fit.
 
 ## Build your layout
 
