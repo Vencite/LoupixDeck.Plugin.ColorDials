@@ -6,7 +6,7 @@ using LoupixDeck.PluginSdk;
 
 namespace LoupixDeck.Plugin.ColorDials;
 
-public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage
+public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage, IMenuContributor
 {
     private const string DialIcon = "\U000F0A1D";
     private const int RefreshInterval = 60;
@@ -16,6 +16,7 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _changed = new(0, 1);
     private readonly List<IPluginCommand> _commands = [];
+    private readonly List<(string Name, IReadOnlyList<IPluginCommand> Commands)> _folders = [];
     private IPluginHost? _host;
     private TangentHub? _hub;
     private ResolveApp? _resolve;
@@ -42,7 +43,7 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage
         _resolve = new(host.Logger, Changed);
         _captureOne = new(Changed, () => Foreground.Is("CaptureOne"));
         _reader = new(host.Logger, Changed);
-        BuildCommands(host, _resolve, _captureOne, _reader);
+        BuildCommands(_resolve, _captureOne, _reader);
         ApplySettings();
         host.SetAvailable(false);
         _hub = new([_resolve, _captureOne], host.Logger, ConnectionChanged);
@@ -62,15 +63,26 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage
     public override IEnumerable<IPluginCommand> GetCommands() => _commands;
 
     public override IReadOnlyList<CommandGroupDescriptor> GetCommandGroups() =>
-    [
-        new() { Group = Groups.Color, Icon = "\U000F03D8", Description = "Dials for the Primaries in DaVinci Resolve" },
-        new() { Group = Groups.Tools, Icon = "\U000F1064", Description = "Nodes, stills, and the knobs of other Resolve palettes" },
-        new() { Group = Groups.Edit, Icon = "\U000F0190", Description = "Default DaVinci Resolve shortcuts for editing" },
-        new() { Group = Groups.Banks, Icon = DialIcon, Description = "Six dials that switch between sets of controls" },
-        new() { Group = Groups.CaptureOne, Icon = "\U000F0100", Description = "Dials and actions for Capture One" }
-    ];
+        [new() { Group = Groups.Name, Icon = DialIcon, Description = "Color grading in DaVinci Resolve and Capture One" }];
 
-    private void BuildCommands(IPluginHost host, ResolveApp resolve, CaptureOneApp captureOne, PrimariesReader reader)
+    public Task<IReadOnlyList<MenuNode>> GetMenuNodes(ButtonTargets target)
+    {
+        MenuNode[] folders =
+        [
+            .. _folders.Select(folder => new MenuNode
+            {
+                Name = folder.Name,
+                Children =
+                [
+                    .. folder.Commands.Where(command => (command.SupportedTargets & target) != 0).Select(command =>
+                        new MenuNode { Name = command.Descriptor.DisplayName, CommandName = command.Descriptor.CommandName })
+                ]
+            }).Where(folder => folder.Children.Count > 0)
+        ];
+        return Task.FromResult<IReadOnlyList<MenuNode>>([new() { Name = Groups.Name, Children = folders }]);
+    }
+
+    internal void BuildCommands(ResolveApp resolve, CaptureOneApp captureOne, PrimariesReader reader)
     {
         var controls = ResolveControl.All.ToDictionary(control => control.Id,
             control => (IDial)new ResolveDial(control, resolve, _motion, reader.Read));
@@ -91,52 +103,46 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage
         ], Changed);
         var banks = _banks;
 
-        _commands.AddRange(controls.Values.Select(dial => new DialCommand(dial, Groups.Color, DialIcon)));
-
-        _commands.AddRange(native.Select((dial, index) => new DialCommand($"ColorDials.{dial.Id}", $"Knob {index + 1}", Groups.Tools,
-            DialIcon, "A knob of the palette that is open in Resolve, such as Curves or Qualifier.", () => dial)));
-        _commands.Add(new ActionCommand("Open.Primary", "Primary", Groups.Tools, "\U000F03D8", () => resolve.Open(Bank.Primary)));
-        _commands.AddRange(Bank.Tools.Select(bank => new ActionCommand("Open." + bank.Id, bank.Name, Groups.Tools, "\U000F1064", () =>
-        {
-            resolve.Open(bank);
-            banks.Select("Native1");
-        }, "Opens this palette and shows its knobs on the bank dials.")));
-        _commands.AddRange(PanelAction.All.Select(action =>
-            new ActionCommand(action.Id, action.Name, Groups.Tools, action.Icon, () => resolve.Run(action))));
-
-        _commands.AddRange(Enumerable.Range(0, DialBanks.Size).Select(slot => new DialCommand($"ColorDials.Bank{slot + 1}",
-            $"Bank Dial {slot + 1}", Groups.Banks, DialIcon, "Follows the current dial bank. Press to reset.",
-            () => banks.Current.Dials[slot])));
-        _commands.Add(new NextBankCommand(banks));
-        _commands.Add(new ActionCommand("PreviousBank", "Previous Bank", Groups.Banks, "\U000F0141", () => banks.Move(-1)));
-        _commands.AddRange(banks.All.Select(bank => new ActionCommand("SelectBank." + bank.Id, "Bank: " + bank.Name, Groups.Banks,
-            DialIcon, () => banks.Select(bank.Id))));
+        // Not in a folder, because it works on every dial.
         _commands.Add(new FineCommand(_motion));
-
-        void Send(string keys)
-        {
-            if (Foreground.Is("Resolve")) host.Input.SendKeyCombination(keys);
-        }
-        ActionCommand Key(string id, string name, string icon, string keys) =>
-            new("Edit." + id, name, Groups.Edit, icon, () => Send(keys), keys);
-        _commands.AddRange(
+        Add(Groups.Primaries, ResolveControl.All.Where(control => control.Kind != ControlKind.Balance).Select(ControlCommand));
+        Add(Groups.Balance, ResolveControl.All.Where(control => control.Kind == ControlKind.Balance).Select(ControlCommand));
+        Add(Groups.Palettes,
         [
-            new KeyDialCommand("Edit.Frames", "Frame Jog", "\U000F0A1D", "Left", "Right", "Space", Send),
-            new KeyDialCommand("Edit.Cuts", "Jump Between Edits", "\U000F0A1D", "Up", "Down", "Space", Send),
-            new KeyDialCommand("Edit.Zoom", "Timeline Zoom", "\U000F0A1D", "Ctrl+Minus", "Ctrl+Equals", "Shift+Z", Send),
-            Key("PlayStop", "Play / Stop", "\U000F040E", "Space"), Key("Reverse", "Play Reverse", "\U000F045F", "J"),
-            Key("Stop", "Stop", "\U000F04DB", "K"), Key("Forward", "Play Forward", "\U000F0211", "L"),
-            Key("Razor", "Cut at Playhead", "\U000F0190", "Ctrl+B"), Key("Marker", "Add Marker", "\U000F0C52", "M"),
-            Key("RippleDelete", "Ripple Delete", "\U000F01B4", "Del"), Key("In", "Mark In", "\U000F010D", "I"),
-            Key("Out", "Mark Out", "\U000F010E", "O"), Key("Select", "Selection Mode", "\U000F01C0", "A"),
-            Key("Blade", "Blade Mode", "\U000F0A8D", "B"), Key("Snap", "Snapping", "\U000F0347", "N"),
-            Key("Undo", "Undo", "\U000F054C", "Ctrl+Z"), Key("Redo", "Redo", "\U000F044E", "Ctrl+Shift+Z")
+            new ActionCommand("Open.Primary", "Primary", "\U000F03D8", () => resolve.Open(Bank.Primary)),
+            .. Bank.Tools.Select(bank => new ActionCommand("Open." + bank.Id, bank.Name, "\U000F1064", () =>
+            {
+                resolve.Open(bank);
+                banks.Select("Native1");
+            }, "Opens this palette and shows its knobs on the bank dials.")),
+            .. native.Select((dial, index) => new DialCommand($"ColorDials.{dial.Id}", $"Knob {index + 1}", DialIcon,
+                "A knob of the palette that is open in Resolve, such as Curves or Qualifier.", () => dial))
+        ]);
+        Add(Groups.Nodes, PanelAction.All.Select(action =>
+            new ActionCommand(action.Id, action.Name, action.Icon, () => resolve.Run(action))));
+        Add(Groups.Banks,
+        [
+            .. Enumerable.Range(0, DialBanks.Size).Select(slot => new DialCommand($"ColorDials.Bank{slot + 1}",
+                $"Bank Dial {slot + 1}", DialIcon, "Follows the current dial bank. Press to reset.", () => banks.Current.Dials[slot])),
+            new NextBankCommand(banks),
+            new ActionCommand("PreviousBank", "Previous Bank", "\U000F0141", () => banks.Move(-1)),
+            .. banks.All.Select(bank => new ActionCommand("SelectBank." + bank.Id, "Bank: " + bank.Name, DialIcon,
+                () => banks.Select(bank.Id)))
+        ]);
+        Add(Groups.CaptureOne,
+        [
+            .. _captureOneDials.Select(dial => new DialCommand(dial, DialIcon)),
+            .. CaptureOneAction.All.Select(action => new ActionCommand("CaptureOne.Action." + action.Id, action.Name, action.Icon,
+                () => captureOne.Run(action)))
         ]);
 
-        _commands.AddRange(_captureOneDials.Select(dial => new DialCommand(dial, Groups.CaptureOne, DialIcon)));
-        _commands.AddRange(CaptureOneAction.All.Select(action => new ActionCommand("CaptureOne.Action." + action.Id, action.Name,
-            Groups.CaptureOne, action.Icon, () => captureOne.Run(action))));
-
+        void Add(string folder, IEnumerable<IPluginCommand> commands)
+        {
+            IPluginCommand[] list = [.. commands];
+            _commands.AddRange(list);
+            _folders.Add((folder, list));
+        }
+        IPluginCommand ControlCommand(ResolveControl control) => new DialCommand(controls[control.Id], DialIcon);
         IDial[] Pick(params string[] ids) => [.. ids.Select(id => controls[id])];
         IDial[] PickCaptureOne(params string[] ids) => [.. ids.Select(id => _captureOneDials.First(dial => dial.Parameter.Id == id))];
     }

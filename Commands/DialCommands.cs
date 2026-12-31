@@ -18,22 +18,26 @@ internal sealed class DialCommand : IAdjustmentCommand, ILiveCommand
 
     private sealed record Shown(AdjustmentValue? Value, string? Text);
 
-    public DialCommand(IDial dial, string group, string icon, string? displayName = null)
+    public DialCommand(IDial dial, string icon)
     {
         _dial = () => dial;
         Descriptor = new()
         {
-            CommandName = "ColorDials." + dial.Id, DisplayName = displayName ?? dial.Name, Group = group, Icon = icon,
-            Description = "Turn to adjust, press to reset."
+            CommandName = "ColorDials." + dial.Id, DisplayName = dial.Name, Group = Groups.Name, Icon = icon,
+            Description = "Turn to adjust, press to reset.", HiddenFromMenu = true
         };
     }
 
     /// <summary><paramref name="showsName"/> is for dials whose name changes, so the fixed label cannot carry it.</summary>
-    public DialCommand(string name, string displayName, string group, string icon, string description, Func<IDial> dial)
+    public DialCommand(string name, string displayName, string icon, string description, Func<IDial> dial)
     {
         _dial = dial;
         _showsName = true;
-        Descriptor = new() { CommandName = name, DisplayName = displayName, Group = group, Icon = icon, Description = description };
+        Descriptor = new()
+        {
+            CommandName = name, DisplayName = displayName, Group = Groups.Name, Icon = icon, Description = description,
+            HiddenFromMenu = true
+        };
     }
 
     public CommandDescriptor Descriptor { get; }

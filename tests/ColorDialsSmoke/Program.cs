@@ -45,6 +45,19 @@ var captureOne = new CaptureOneApp(() => { }, () => captureOneInFront);
 using var hub = new TangentHub([resolve, captureOne], new ConsoleLog(), () => { }, port);
 hub.Start();
 
+plugin.BuildCommands(resolve, captureOne, new PrimariesReader(null, () => { }));
+var descriptors = plugin.GetCommands().Select(command => command.Descriptor).ToArray();
+var menu = (await plugin.GetMenuNodes(ButtonTargets.RotaryEncoder)).Single();
+Check(descriptors.All(command => command.Group == menu.Name) && descriptors.Select(command => command.CommandName).Distinct().Count() == descriptors.Length,
+    "All commands are in one group and have unique names.");
+Check(menu.Children.SelectMany(folder => folder.Children).Select(node => node.CommandName).Order()
+    .SequenceEqual(descriptors.Where(command => command.HiddenFromMenu).Select(command => command.CommandName).Order()),
+    "Every command is in one folder, or directly in the group.");
+var buttonMenu = (await plugin.GetMenuNodes(ButtonTargets.TouchButton)).Single();
+Check(buttonMenu.Children.Any() && buttonMenu.Children.SelectMany(folder => folder.Children).All(node => node.CommandName is not ("ColorDials.Contrast" or "ColorDials.Native1" or "ColorDials.Bank1")),
+    "Buttons are not offered dials.");
+Console.WriteLine("    " + string.Join(", ", menu.Children.Select(folder => $"{folder.Name} {folder.Children.Count}")));
+
 using (var fake = await FakeResolve.ConnectAsync(port))
 {
     await Until(() => resolve.IsConnected && resolve.BankTitle == "Primary", "Resolve registers and sends its labels.");
@@ -79,7 +92,7 @@ using (var fake = await FakeResolve.ConnectAsync(port))
     Check(Dial("Contrast").Value is { Text: "1.25", Normalized: 0.625 }, "A value has text and a position.");
     var context = new CommandContext { Parameters = [], Target = ButtonTargets.RotaryEncoder, Host = null! };
     string? number = "1.25";
-    var bankDial = new DialCommand("t", "t", "t", "t", "t", () => new ResolveDial(ResolveControl.Get("Contrast"), resolve, steady, _ => number));
+    var bankDial = new DialCommand("t", "t", "t", "t", () => new ResolveDial(ResolveControl.Get("Contrast"), resolve, steady, _ => number));
     Check(bankDial.GetValue(context) is { Text: "Contrast 1.25", Normalized: 0.625 }, "A bank dial has a name, a number and a position.");
     number = "1.30";
     Check(bankDial.IsStale(), "A changed number asks for a redraw.");

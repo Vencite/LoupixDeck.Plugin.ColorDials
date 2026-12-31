@@ -3,12 +3,13 @@ using LoupixDeck.PluginSdk;
 namespace LoupixDeck.Plugin.ColorDials.Commands;
 
 /// <summary>A button that runs one action.</summary>
-internal sealed class ActionCommand(string name, string displayName, string group, string icon, Action run, string? description = null)
+internal sealed class ActionCommand(string name, string displayName, string icon, Action run, string? description = null)
     : IPluginCommand
 {
     public CommandDescriptor Descriptor { get; } = new()
     {
-        CommandName = "ColorDials." + name, DisplayName = displayName, Group = group, Icon = icon, Description = description
+        CommandName = "ColorDials." + name, DisplayName = displayName, Group = Groups.Name, Icon = icon,
+        Description = description, HiddenFromMenu = true
     };
 
     public ButtonTargets SupportedTargets => ButtonTargets.All;
@@ -27,7 +28,7 @@ internal sealed class NextBankCommand(DialBanks banks) : IDisplayCommand, ILiveC
 
     public CommandDescriptor Descriptor { get; } = new()
     {
-        CommandName = "ColorDials.NextBank", DisplayName = "Next Bank", Group = Groups.Banks, Icon = "\U000F0142",
+        CommandName = "ColorDials.NextBank", DisplayName = "Next Bank", Group = Groups.Name, HiddenFromMenu = true, Icon = "\U000F0142",
         Description = "Shows the current dial bank. Press for the next one."
     };
 
@@ -48,7 +49,7 @@ internal sealed class FineCommand(Motion motion) : IDisplayCommand
 {
     public CommandDescriptor Descriptor { get; } = new()
     {
-        CommandName = "ColorDials.Fine", DisplayName = "Fine Adjust", Group = Groups.Banks, Icon = "\U000F0349",
+        CommandName = "ColorDials.Fine", DisplayName = "Fine Adjust", Group = Groups.Name, Icon = "\U000F0349",
         Description = "Turns small steps on or off for all ColorDials dials."
     };
 
@@ -64,39 +65,14 @@ internal sealed class FineCommand(Motion motion) : IDisplayCommand
     }
 }
 
-/// <summary>A dial that sends a key for each step, and another when pressed.</summary>
-internal sealed class KeyDialCommand(string name, string displayName, string icon, string left, string right, string press,
-    Action<string> send) : IAdjustmentCommand
-{
-    private const int MaxKeysPerTurn = 10;
-
-    public CommandDescriptor Descriptor { get; } = new()
-    {
-        CommandName = "ColorDials." + name, DisplayName = displayName, Group = Groups.Edit, Icon = icon,
-        Description = $"Turn for {left} / {right}, press for {press}."
-    };
-
-    public ButtonTargets SupportedTargets => ButtonTargets.RotaryEncoder;
-    public Task Execute(CommandContext ctx) => ApplyReset(ctx);
-
-    public Task ApplyReset(CommandContext ctx)
-    {
-        send(press);
-        return Task.CompletedTask;
-    }
-
-    public Task ApplyAdjustment(CommandContext ctx, int ticks)
-    {
-        for (int step = Math.Min(Math.Abs(ticks), MaxKeysPerTurn); step > 0; step--) send(ticks < 0 ? left : right);
-        return Task.CompletedTask;
-    }
-}
-
+/// <summary>The one group all commands are in, and its folders.</summary>
 internal static class Groups
 {
-    public const string Color = "ColorDials - Color";
-    public const string Tools = "ColorDials - Resolve Tools";
-    public const string Edit = "ColorDials - Edit";
-    public const string Banks = "ColorDials - Banks";
-    public const string CaptureOne = "ColorDials - Capture One";
+    public const string Name = "ColorDials";
+    public const string Primaries = "Primaries";
+    public const string Balance = "Color Balance";
+    public const string Palettes = "Palettes";
+    public const string Nodes = "Nodes and Stills";
+    public const string Banks = "Bank Dials";
+    public const string CaptureOne = "Capture One";
 }

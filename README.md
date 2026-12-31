@@ -14,7 +14,7 @@ Not affiliated with or endorsed by Blackmagic Design, Capture One or Tangent Wav
 - Bank dials: six dials that switch between sets of controls.
 - Fine Adjust, acceleration and separate sensitivity settings.
 - Live values on the side strips.
-- Buttons for nodes, stills and bypass, and default Resolve shortcuts for editing.
+- Buttons for nodes, stills and bypass.
 - Dials and actions for Capture One.
 
 ## Requirements
@@ -33,7 +33,7 @@ The plugin settings show whether each application is connected.
 
 ## Use
 
-Put any dial from **ColorDials - Color** on a dial. To get everything on one page, assign **Bank Dial 1** to **6** and add **Next Bank** to a button. Buttons such as **Curves** open that palette in Resolve and show its first six knobs on the bank dials.
+All commands are in the **ColorDials** group, sorted into folders. Put any dial from **Primaries** on a dial. To get everything on one page, assign **Bank Dial 1** to **6** and add **Next Bank** to a button. Buttons such as **Curves** open that palette in Resolve and show its first six knobs on the bank dials.
 
 ## Current limitations
 
@@ -41,7 +41,6 @@ Put any dial from **ColorDials - Color** on a dial. To get everything on one pag
 - Resolve can have only one knob bank open, so a control from another bank takes a moment to respond.
 - HDR wheels, OFX and single R/G/B channels of Lift, Gamma and Gain are not available.
 - Capture One dials work only while Capture One is in front.
-- The editing shortcuts use Resolve's default keyboard layout.
 
 ## Development
 
