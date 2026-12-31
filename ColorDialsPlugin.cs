@@ -48,7 +48,7 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage, IMenuC
     {
         Id = "colordials",
         Name = "ColorDials",
-        Version = new Version(0, 1, 0),
+        Version = new Version(1, 0, 0),
         SdkVersion = SdkInfo.Version,
         Author = "Vencite",
         Description = "Color grading dials for LoupixDeck. Works with DaVinci Resolve and Capture One.",

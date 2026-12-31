@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="icon.png" alt="ColorDials logo" width="128">
+</p>
+
 # ColorDials for LoupixDeck
 
 Grade in **DaVinci Resolve** and edit photos in **Capture One** with the dials of your Loupedeck.
@@ -17,7 +21,11 @@ ColorDials is a plugin for [LoupixDeck](https://github.com/RadiatorTwo/LoupixDec
 - DaVinci Resolve or Capture One
 - Tangent Hub and Nudge closed, because they use the same connection
 
-There is no download yet. [DEVELOPMENT.md](DEVELOPMENT.md) explains how to build the plugin.
+## Install
+
+Download the ZIP from [Releases](https://github.com/Vencite/LoupixDeck.Plugin.ColorDials/releases) and install it in LoupixDeck's Plugins window. Then turn ColorDials on for your deck and follow the setup steps for your application below.
+
+You can start from a [ready-made profile](#ready-made-profiles) or [build your own layout](#build-your-layout).
 
 ---
 
