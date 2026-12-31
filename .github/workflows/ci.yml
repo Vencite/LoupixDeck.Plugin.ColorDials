@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore LoupixDeck.Plugin.ColorDials.csproj
+      - run: dotnet restore tests/ColorDialsSmoke/ColorDialsSmoke.csproj
+      - run: dotnet build LoupixDeck.Plugin.ColorDials.csproj -c Release --no-restore
+      - run: dotnet run --project tests/ColorDialsSmoke/ColorDialsSmoke.csproj -c Release --no-restore

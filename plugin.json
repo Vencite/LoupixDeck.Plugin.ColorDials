@@ -1,0 +1,12 @@
+{
+  "id": "colordials",
+  "name": "ColorDials",
+  "version": "0.1.0",
+  "sdkVersion": "1.39.0",
+  "iconFile": "icon.png",
+  "entryAssembly": "LoupixDeck.Plugin.ColorDials.dll",
+  "platform": "Windows",
+  "author": "Vencite",
+  "description": "Color grading dials for LoupixDeck. Works with DaVinci Resolve and Capture One.",
+  "projectUrl": "https://github.com/Vencite/LoupixDeck.Plugin.ColorDials"
+}
