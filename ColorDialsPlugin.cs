@@ -22,7 +22,6 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage, IMenuC
     private ResolveApp? _resolve;
     private CaptureOneApp? _captureOne;
     private PrimariesReader? _reader;
-    private DialBanks? _banks;
     private List<CaptureOneDial> _captureOneDials = [];
 
     public override PluginMetadata Metadata { get; } = new()
@@ -89,20 +88,6 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage, IMenuC
         NativeDial[] native = [.. Enumerable.Range(0, 12).Select(knob => new NativeDial(knob, resolve, _motion, reader.Read))];
         _captureOneDials = [.. CaptureOneParameter.All.Select(parameter => new CaptureOneDial(parameter, captureOne, _motion))];
 
-        _banks = new(
-        [
-            new("Basic", "Basic", Pick("Contrast", "Pivot", "Saturation", "Temperature", "Tint", "Offset")),
-            new("Wheels", "Wheels", Pick("Lift", "Gamma", "Gain", "Contrast", "Saturation", "Offset")),
-            new("Balance", "Balance", Pick("LiftBalanceX", "GammaBalanceX", "GainBalanceX",
-                "LiftBalanceY", "GammaBalanceY", "GainBalanceY")),
-            new("Detail", "Detail", Pick("Highlights", "Shadows", "MidtoneDetail", "ColorBoost", "Hue", "LumMix")),
-            new("Native1", "Knobs 1-6", native[..6]),
-            new("Native2", "Knobs 7-12", native[6..]),
-            new("CaptureOneBasic", "C1 Basic", PickCaptureOne("Exposure", "Contrast", "Brightness", "Saturation", "Kelvin", "Tint")),
-            new("CaptureOneTone", "C1 Tone", PickCaptureOne("Highlight", "Shadow", "White", "Black", "Clarity", "Structure"))
-        ], Changed);
-        var banks = _banks;
-
         // Not in a folder, because it works on every dial.
         _commands.Add(new FineCommand(_motion));
         Add(Groups.Primaries, ResolveControl.All.Where(control => control.Kind != ControlKind.Balance).Select(ControlCommand));
@@ -110,25 +95,13 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage, IMenuC
         Add(Groups.Palettes,
         [
             new ActionCommand("Open.Primary", "Primary", "\U000F03D8", () => resolve.Open(Bank.Primary)),
-            .. Bank.Tools.Select(bank => new ActionCommand("Open." + bank.Id, bank.Name, "\U000F1064", () =>
-            {
-                resolve.Open(bank);
-                banks.Select("Native1");
-            }, "Opens this palette and shows its knobs on the bank dials.")),
+            .. Bank.Tools.Select(bank => new ActionCommand("Open." + bank.Id, bank.Name, "\U000F1064", () => resolve.Open(bank),
+                "Opens this palette in Resolve. Knob 1 to 12 then control it.")),
             .. native.Select((dial, index) => new DialCommand($"ColorDials.{dial.Id}", $"Knob {index + 1}", DialIcon,
                 "A knob of the palette that is open in Resolve, such as Curves or Qualifier.", () => dial))
         ]);
         Add(Groups.Nodes, PanelAction.All.Select(action =>
             new ActionCommand(action.Id, action.Name, action.Icon, () => resolve.Run(action))));
-        Add(Groups.Banks,
-        [
-            .. Enumerable.Range(0, DialBanks.Size).Select(slot => new DialCommand($"ColorDials.Bank{slot + 1}",
-                $"Bank Dial {slot + 1}", DialIcon, "Follows the current dial bank. Press to reset.", () => banks.Current.Dials[slot])),
-            new NextBankCommand(banks),
-            new ActionCommand("PreviousBank", "Previous Bank", "\U000F0141", () => banks.Move(-1)),
-            .. banks.All.Select(bank => new ActionCommand("SelectBank." + bank.Id, "Bank: " + bank.Name, DialIcon,
-                () => banks.Select(bank.Id)))
-        ]);
         Add(Groups.CaptureOne,
         [
             .. _captureOneDials.Select(dial => new DialCommand(dial, DialIcon)),
@@ -143,8 +116,6 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage, IMenuC
             _folders.Add((folder, list));
         }
         IPluginCommand ControlCommand(ResolveControl control) => new DialCommand(controls[control.Id], DialIcon);
-        IDial[] Pick(params string[] ids) => [.. ids.Select(id => controls[id])];
-        IDial[] PickCaptureOne(params string[] ids) => [.. ids.Select(id => _captureOneDials.First(dial => dial.Parameter.Id == id))];
     }
 
     private void Changed()
@@ -198,7 +169,7 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage, IMenuC
         Percent("balanceSpeed", "Color balance (%)", 100, ""),
         Percent("captureOne", "Capture One (%)", 100, ""),
         Percent("fine", "Fine adjust (%)", 50, "Size of a step while Fine Adjust is on."),
-        Percent("acceleration", "Acceleration (%)", 100, "How much faster a quick turn moves. 0 turns it off."),
+        Percent("acceleration", "Acceleration (%)", 100, "How much faster a quick turn moves. 0 turns it off. Leave LoupixDeck's own acceleration off for these dials, or both apply."),
         new()
         {
             Key = "liveValues", Label = "Show DaVinci Resolve values", Kind = PluginSettingKind.Toggle, DefaultValue = true,

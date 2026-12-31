@@ -54,7 +54,7 @@ Check(menu.Children.SelectMany(folder => folder.Children).Select(node => node.Co
     .SequenceEqual(descriptors.Where(command => command.HiddenFromMenu).Select(command => command.CommandName).Order()),
     "Every command is in one folder, or directly in the group.");
 var buttonMenu = (await plugin.GetMenuNodes(ButtonTargets.TouchButton)).Single();
-Check(buttonMenu.Children.Any() && buttonMenu.Children.SelectMany(folder => folder.Children).All(node => node.CommandName is not ("ColorDials.Contrast" or "ColorDials.Native1" or "ColorDials.Bank1")),
+Check(buttonMenu.Children.Any() && buttonMenu.Children.SelectMany(folder => folder.Children).All(node => node.CommandName is not ("ColorDials.Contrast" or "ColorDials.Native1")),
     "Buttons are not offered dials.");
 Console.WriteLine("    " + string.Join(", ", menu.Children.Select(folder => $"{folder.Name} {folder.Children.Count}")));
 
@@ -92,12 +92,12 @@ using (var fake = await FakeResolve.ConnectAsync(port))
     Check(Dial("Contrast").Value is { Text: "1.25", Normalized: 0.625 }, "A value has text and a position.");
     var context = new CommandContext { Parameters = [], Target = ButtonTargets.RotaryEncoder, Host = null! };
     string? number = "1.25";
-    var bankDial = new DialCommand("t", "t", "t", "t", () => new ResolveDial(ResolveControl.Get("Contrast"), resolve, steady, _ => number));
-    Check(bankDial.GetValue(context) is { Text: "Contrast 1.25", Normalized: 0.625 }, "A bank dial has a name, a number and a position.");
+    var knobDial = new DialCommand("t", "t", "t", "t", () => new ResolveDial(ResolveControl.Get("Contrast"), resolve, steady, _ => number));
+    Check(knobDial.GetValue(context) is { Text: "Contrast 1.25", Normalized: 0.625 }, "A numbered knob has a name, a number and a position.");
     number = "1.30";
-    Check(bankDial.IsStale(), "A changed number asks for a redraw.");
+    Check(knobDial.IsStale(), "A changed number asks for a redraw.");
     number = null;
-    Check(bankDial.GetValue(context) is null && bankDial.GetValueText(context) == "Contrast", "Without a number only the name is shown.");
+    Check(knobDial.GetValue(context) is null && knobDial.GetValueText(context) == "Contrast", "Without a number only the name is shown.");
     var knob = new NativeDial(3, resolve, steady, field => field == "contrast" ? "1.25" : null);
     Check(knob.Value is { Text: "1.25" }, "A native knob in a Primary bank has its value.");
 

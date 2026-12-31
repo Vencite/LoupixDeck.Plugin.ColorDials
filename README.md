@@ -11,7 +11,6 @@ Not affiliated with or endorsed by Blackmagic Design, Capture One or Tangent Wav
 - Dials for Lift, Gamma, Gain, Offset, contrast, pivot, saturation, temperature, tint and the other Primaries controls. Press a dial to reset it.
 - Color balance on two dials (X and Y) per wheel.
 - Knobs 1-12 for the palette that is open in Resolve, such as Log, Curves or Qualifier, with the names Resolve reports.
-- Bank dials: six dials that switch between sets of controls.
 - Fine Adjust, acceleration and separate sensitivity settings.
 - Live values on the side strips.
 - Buttons for nodes, stills and bypass.
@@ -33,7 +32,9 @@ The plugin settings show whether each application is connected.
 
 ## Use
 
-All commands are in the **ColorDials** group, sorted into folders. Put any dial from **Primaries** on a dial. To get everything on one page, assign **Bank Dial 1** to **6** and add **Next Bank** to a button. Buttons such as **Curves** open that palette in Resolve and show its first six knobs on the bank dials.
+All commands are in the **ColorDials** group, sorted into folders. Put any dial from **Primaries** on a dial. Use LoupixDeck's dial pages to switch between sets of dials.
+
+To work in another palette, put **Knob 1** to **6** on a dial page of their own. Then give one button two actions: a palette such as **Curves**, and **Go to Rotary Page by number**.
 
 ## Current limitations
 
