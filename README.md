@@ -1,111 +1,141 @@
 # ColorDials for LoupixDeck
 
-Color grading dials for [LoupixDeck](https://github.com/RadiatorTwo/LoupixDeck). Works with DaVinci Resolve and Capture One.
+Grade in **DaVinci Resolve** and edit photos in **Capture One** with the dials of your Loupedeck.
 
-ColorDials connects to these applications as a control panel, so a dial changes a control directly instead of moving the mouse. It needs no other program.
+Turn a dial and the control moves. Press it and the control resets. The deck shows the values, so you can keep your eyes on the picture.
 
-Not affiliated with or endorsed by Blackmagic Design, Capture One or Tangent Wave.
+![The deck while Lift, Gamma, Gain and Contrast are turned](docs/images/color-wheels.webp)
 
-## Features
+ColorDials is a plugin for [LoupixDeck](https://github.com/RadiatorTwo/LoupixDeck). It talks to both applications directly, as a control panel. It doesn't move your mouse, press keyboard shortcuts or need another program.
 
-- Dials for Lift, Gamma, Gain, Offset, contrast, pivot, saturation, temperature, tint and the other Primaries controls. Press a dial to reset it.
-- Color balance on two dials (X and Y) per wheel.
-- Dials for the palette that is open in Resolve, such as Log, Curves or Qualifier, with the names Resolve reports.
-- Fine Adjust, acceleration and separate sensitivity settings.
-- Live values on the side strips.
-- Wheel tiles that show the color and brightness of the Lift, Gamma and Gain wheels, and the color of the Log wheels.
-- Dials for zoom, position, rotation, opacity and crop on the Edit page, a frame jog, and timeline markers.
-- Buttons for nodes, stills and bypass, and the keys of the open palette.
-- Dials and actions for Capture One.
+**Jump to:** [DaVinci Resolve](#davinci-resolve) · [Capture One](#capture-one) · [Build your layout](#build-your-layout) · [Something doesn't work?](#something-doesnt-work)
 
-## Requirements
+## What you need
 
-- Windows and LoupixDeck 1.72.0 or later.
-- DaVinci Resolve or Capture One.
-- Tangent Hub and Nudge must be closed. They use the same connection.
+- Windows
+- LoupixDeck 1.72.0 or later
+- DaVinci Resolve or Capture One
+- Tangent Hub and Nudge closed, because they use the same connection
 
-## Setup
+There is no download yet. [DEVELOPMENT.md](DEVELOPMENT.md) explains how to build the plugin.
 
-**DaVinci Resolve:** set **Preferences > System > Control Panels** to **Tangent Devices Element**, save and restart Resolve.
+---
 
-**Capture One:** turn on **Edit > Preferences > General > Tangent Integration > Enable Tangent device support** and restart Capture One.
+## DaVinci Resolve
 
-For the Edit page, also set **Preferences > System > General > External scripting using** to **Local**. This needs DaVinci Resolve Studio.
+### Set it up
 
-The plugin settings show whether each application is connected.
+1. In Resolve, open **Preferences > System > Control Panels**.
+2. Choose **Tangent Devices Element**, save, and restart Resolve.
+3. For the Edit page and the tone curve, also set **Preferences > System > General > External scripting using** to **Local**. This part needs DaVinci Resolve Studio.
 
-## Use
+### Color wheels
 
-All commands are in the **ColorDials** group, in one folder for each application:
+Lift, Gamma, Gain and Offset each have a dial for the level. Two more dials move the color of Lift, Gamma and Gain. The wheel tiles show where the color dot is, and the **Tone Curve** tile shows what your whole grade does from black to white.
 
-| DaVinci Resolve | What is in it |
+If you turn Gamma while Resolve shows Curves, Resolve goes back to the wheels.
+
+### Log wheels
+
+![Log wheels on the deck](docs/images/log.png)
+
+Shadow, Midtone and Highlight, each with its color. In the Log palette you also get Low Range and High Range.
+
+### Windows, Qualifier, Curves and the other palettes
+
+![The Power Windows palette on the deck](docs/images/windows.png)
+
+**Palette Dials** and **Palette Buttons** change with the palette you open. Open Power Windows and they become Size, Pan and Track Forward. Open Qualifier and they become the qualifier controls. You set them up once.
+
+If a palette has more than six dials, tap the strip beside the dials to switch to the rest.
+
+### Edit page
+
+![Edit page dials and markers on the deck](docs/images/edit.png)
+
+Zoom, position, rotation, opacity and crop for the selected clip. You can also jog by frame, jump between cuts or markers, and add markers in any color.
+
+### Everything for Resolve
+
+| Folder | What is in it |
 | --- | --- |
-| Color Wheels | Lift, Gamma, Gain and Offset: level, color balance, the wheel tiles and a tone curve tile |
-| Primaries | Contrast, pivot, saturation, temperature and the other single controls |
-| Open Palette | Buttons that open a palette, and Last Palette |
-| Palette Buttons | 12 buttons that change with the open palette |
-| Palette Dials | 12 dials that change with the open palette |
-| Nodes and Stills | Nodes, stills, undo and bypass |
-| Edit Page | Clip dials, frame jog, jumping between cuts or markers, and a clip info tile |
-| Timeline Markers | One button for each color |
-| Clip Markers | The same on the clip, so they move with it |
+| Color Wheels | Lift, Gamma, Gain and Offset, their color, the wheel tiles and the tone curve |
+| Primaries | Contrast, pivot, saturation, temperature, tint and the other single controls |
+| Log Wheels | Shadow, Midtone and Highlight, their color and wheel tiles |
+| Open Palette | Buttons that open a palette, and one that goes back to the last palette |
+| Palette Buttons, Palette Dials | The controls that change with the open palette |
+| Nodes and Stills | Add, switch and turn off nodes, grab stills, undo |
+| Edit Page | Clip controls, jog, cuts, markers and a tile with the name of the clip |
+| Timeline Markers, Clip Markers | One button for each color. Clip markers move with the clip |
 
-| Capture One | What is in it |
-| --- | --- |
-| Exposure and Color | Exposure, contrast, white balance, clarity and similar |
-| Color Balance | Master, shadow, midtone and highlight |
-| Sharpening, Noise and Grain | Detail controls |
-| Layer and Zoom | Layer opacity and viewer zoom |
-| Actions | Next photo, crop, copy and apply adjustments, and more |
+### Good to know
 
-**Fine Adjust** is directly in the group because it works on every dial.
-
-A layout to start with is one workspace for each application. For Resolve:
-
-1. **Color:** Lift, Gamma, Gain, Offset, Contrast and Pivot on the dials; the three wheel tiles, nodes, Bypass and Fine Adjust on the buttons.
-2. **Palette:** Palette Dial 1-6 on the dials and Palette Button 1-12 on the buttons, in order from the top left.
-3. **Edit:** Zoom, Position X and Y, Rotation, Opacity and Frame Jog on the dials; markers on the buttons.
-
-**Palette Dial** and **Palette Button** have no fixed function. Resolve decides what they do and sends their names, so they change when you open another palette:
-
-| Open palette | Palette Buttons | Palette Dials |
-| --- | --- | --- |
-| Power Windows | Circle, Gradient, Add, Linear, On/Off, Delete, Polygon, Track Forward, Next, Curve, Track Back, Previous | Size, Aspect, Pan, Tilt, Rotate and more |
-| Others | Whatever the palette offers, with its name on the tile | The same |
-
-A tile that says **Open a palette** is waiting for one. Primary has no palette buttons, because its keys are mostly resets.
-
-Some palettes have more than six dials. **Dials 7-12** on a free palette button, or a tap on the ColorDials strip, switches the first six palette dials to the others and back.
-
-### Build your own workspace
-
-1. Drag an action to a dial. It covers both directions and the press, which resets.
-2. For icons and rings beside the dials, set the side strip of the dial page to **Plugin** and choose **ColorDials**. Do this once for each dial page.
-3. Drag actions to the touch keys. They bring their own icon, color and name.
-4. For palettes, make a page with **Palette Button** 1 to 11 and a dial page with **Palette Dial** 1 to 6. Put a key that goes back on the last place. Then add LoupixDeck's go to page commands to the key that opens a palette.
-5. Resolve often shows one palette at a time, and only an open palette has values. Turning a wheel or Primaries dial opens its palette. To see the values before you turn, give the button that goes to your wheels page a second action, **Open Palette > Primary**.
-
-A black tile is not used by the open palette.
-
-The Edit dials change the selected video clip, or the clip under the playhead when nothing is selected. **Clip Info** shows which one, and tells when its track is locked.
-
-**Jump Markers** stops at every timeline marker. Press the dial to pick one color.
-
-## Current limitations
-
-- The dot on a wheel tile is worked out from the RGB values.
-- The tone curve tile shows the whole grade of the clip, not only Curves or the current node. Resolve leaves out parts that a LUT cannot hold, such as windows and qualifiers. It needs scripting, like the Edit page.
+- Resolve shows some values only while their palette is open. If you work in Curves, the Lift, Gamma and Gain values are empty until you go back.
+- A Log wheel has no level number in Resolve. The dial shows the average of red, green and blue.
+- The tone curve is for the whole clip, not only the current node. Windows and qualifiers are not in it.
 - Clip markers need a clip without a speed or frame rate change.
-- Resolve values are read from the Primaries palette. Color Wheels, Color Bars or Log Wheels must be open. A Log wheel has no brightness value in Resolve, so its dial shows the average of red, green and blue. While Resolve is in the background the last values stay on the dials.
-- Resolve can have only one knob bank open, so a control from another bank takes a moment to respond.
-- HDR wheels, OFX and single R/G/B channels of Lift, Gamma and Gain are not available.
-- Capture One dials work only while Capture One is in front.
-- When a Resolve dial shows no value, the LoupixDeck log says which palette the values come from and which are missing.
+- HDR wheels, OFX and separate red, green and blue dials for Lift, Gamma and Gain are not available.
 
-## Development
+---
 
-See [DEVELOPMENT.md](DEVELOPMENT.md).
+## Capture One
+
+![Capture One dials and buttons on the deck](docs/images/capture-one.webp)
+
+### Set it up
+
+1. In Capture One, open **Edit > Preferences > General > Tangent Integration**.
+2. Turn on **Enable Tangent device support** and restart Capture One.
+
+### Everything for Capture One
+
+| Folder | What is in it |
+| --- | --- |
+| Exposure and Color | Exposure, contrast, brightness, saturation, white balance, highlight, shadow, white, black, clarity, structure and vignette |
+| Color Balance | Master, shadow, midtone and highlight |
+| Sharpening, Noise and Grain | All sliders of these three tools |
+| Layer and Zoom | Layer opacity and zoom |
+| Actions | Previous and next photo, before/after, crop, zoom to fit, auto adjust, copy, apply, reset and redo |
+
+**Auto Adjust**, **Apply** and **Reset** are orange, because they change the settings of your photo right away.
+
+### Good to know
+
+- The dials work only while Capture One is the window in front.
+
+---
+
+## Build your layout
+
+All actions are in the **ColorDials** group, with a folder for each application.
+
+1. **Drag an action to a dial.** Turning and pressing are set up together.
+2. **Turn on the icons beside the dials.** Set the side strip of the dial page to **Plugin** and choose **ColorDials**. Do this once for each dial page.
+3. **Drag actions to the touch keys.** They bring their own icon, color and name.
+
+One workspace for each application is a good start. For Resolve, try three pages:
+
+- **Wheels:** Lift, Gamma, Gain, Offset, Contrast and Pivot on the dials. Wheel tiles, nodes and undo on the keys.
+- **Palettes:** Palette Dial 1 to 6 on the dials and Palette Button 1 to 11 on the keys. Keep the last key for the way back.
+- **Edit:** Zoom, Position X and Y, Rotation, Opacity and Frame Jog on the dials. Markers on the keys.
+
+A key can do two things. For example, it can open Power Windows in Resolve and go to your palette page on the deck.
+
+**Fine Adjust** makes every dial move in small steps. Press it again for normal steps. You can set the sensitivity of the dials in the plugin settings.
+
+## Something doesn't work?
+
+- **Nothing happens when I turn a dial.** Open the plugin settings and check if the application is connected. If not, close Tangent Hub and Nudge, and check the setup steps above.
+- **A dial shows no value.** Open Color Wheels, Color Bars or Log Wheels in Resolve. The LoupixDeck log says which values the plugin finds.
+- **The Edit page dials do nothing.** Check that external scripting is set to **Local**, and that one video clip is selected or under the playhead. The **Clip Info** tile shows which clip is used and if its track is locked.
+- **A palette tile says "Open a palette".** Open one in Resolve, or use a button from **Open Palette**. Primary has no palette buttons.
+
+## Thanks to Nudge
+
+[Nudge](https://github.com/nothing-complex/nudge) showed how much is possible with these connections, and it was a big inspiration for ColorDials. It gives Tangent Element panels custom layouts for Resolve and Capture One, with live values on their displays. If you have Tangent panels, try it. ColorDials is a separate project and contains no code from Nudge.
 
 ## License
 
-See [LICENSE](LICENSE).
+See [LICENSE](LICENSE). The icons are our own or from [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache 2.0).
+
+ColorDials is not affiliated with or endorsed by Blackmagic Design, Capture One or Tangent Wave. The pictures show example values and are drawn with the plugin's own code.
