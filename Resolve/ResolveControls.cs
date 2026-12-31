@@ -4,9 +4,31 @@ using LoupixDeck.PluginSdk;
 
 namespace LoupixDeck.Plugin.ColorDials.Resolve;
 
-/// <summary>A knob bank inside Resolve: the title it shows, and the menu key that opens it.</summary>
-internal sealed record Bank(string Id, string Name, string Title, int Menu, int Key)
+/// <summary>
+/// A knob bank inside Resolve: the title it shows, and the menu key that opens it. A bank without a fixed key is
+/// found by its name in the menus.
+/// </summary>
+internal sealed record Bank(string Id, string Name, string Title, int Menu, int? Key)
 {
+    /// <summary>The icon in the menu.</summary>
+    public string Icon { get; init; } = "\U000F1064";
+    /// <summary>The picture on a tile, or null for <see cref="Icon"/>.</summary>
+    public string? Picture { get; init; }
+    /// <summary>The title on the knobs, where it is not the same as on the keys.</summary>
+    public string? KnobTitle { get; init; }
+
+    public bool IsShown(string keys, string knobs) => Key is null
+        ? IsNamed(keys) && IsNamed(knobs)
+        : keys == Title && knobs == (KnobTitle ?? Title);
+
+    /// <summary>Soft clip is shown as "H Clip", "High Clip" or "Primary High Clip", depending on where it was opened.</summary>
+    public bool IsNamed(string text)
+    {
+        foreach (string prefix in new[] { "Primary ", "Curves " })
+            if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) text = text[prefix.Length..];
+        return text.Equals(Title, StringComparison.OrdinalIgnoreCase) || text.Equals(Name, StringComparison.OrdinalIgnoreCase);
+    }
+
     public const int MenuA = 12;
     public const int MenuB = 13;
 
@@ -15,14 +37,19 @@ internal sealed record Bank(string Id, string Name, string Title, int Menu, int 
     /// <summary>Banks whose knobs are reached through the numbered native dials.</summary>
     public static readonly IReadOnlyList<Bank> Tools =
     [
-        new("Log", "Log", "Log", MenuA, 2),
-        new("Curves", "Curves", "Curves", MenuA, 3),
-        new("Qualifier", "Qualifier", "HSL Qualifier", MenuB, 0),
-        new("QualifierFine", "Qualifier Fine", "HSL Qualifier 2", MenuB, 1),
-        new("Windows", "Power Windows", "PowerWindow", MenuB, 2),
-        new("Blur", "Blur", "Blur", MenuB, 3),
-        new("Key", "Key", "Key", MenuB, 4),
-        new("Sizing", "Sizing", "Input Sizing", MenuA, 0)
+        new("Log", "Log", "Log", MenuA, 2) { Icon = "\U000F0EC3", Picture = "log" },
+        new("Curves", "Curves", "Curves", MenuA, 3) { Icon = "\U000F0FA7", Picture = "curves" },
+        new("Qualifier", "Qualifier", "HSL Qualifier", MenuB, 0) { Icon = "\U000F020A" },
+        new("QualifierFine", "Qualifier Fine", "HSL Qualifier 2", MenuB, 1) { Icon = "\U000F020A" },
+        new("Windows", "Power Windows", "PowerWindow", MenuB, 2) { Icon = "\U000F0556", Picture = "window" },
+        new("Blur", "Blur", "Blur", MenuB, 3) { Icon = "\U000F0E0A" },
+        new("Key", "Key", "Key", MenuB, 4) { Icon = "\U000F0DD6" },
+        new("Sizing", "Sizing", "Input Sizing", MenuA, 0) { Icon = "\U000F0A68" },
+        new("HighClip", "High Clip", "H Clip", MenuA, null) { Icon = "\U000F0795", Picture = "high-clip" },
+        new("LowClip", "Low Clip", "L Clip", MenuA, null) { Icon = "\U000F0792", Picture = "low-clip" },
+        new("Nodes", "Nodes", "Node", MenuA, 6) { KnobTitle = "", Icon = "\U000F0718", Picture = "node" },
+        new("Gallery", "Gallery", "Gallery/Wipe Position", MenuB, 7) { Icon = "\U000F02EF" },
+        new("Version", "Version", "Version/Grade Memory", MenuB, 6) { Icon = "\U000F02DA" }
     ];
 }
 
@@ -51,7 +78,8 @@ internal sealed record ResolveControl(string Id, string Name, ControlKind Kind, 
         Primary("LiftLuma", "Lift Y", 0, "lift_y", -0.5, 0.5), Primary("GammaLuma", "Gamma Y", 1, "gamma_y", -0.5, 0.5),
         Primary("GainLuma", "Gain Y", 2, "gain_y", 0, 2),
         Primary("OffsetRed", "Offset R", 9, "offset_r", 0, 50), Primary("OffsetGreen", "Offset G", 10, "offset_g", 0, 50),
-        Primary("OffsetBlue", "Offset B", 11, "offset_b", 0, 50)
+        Primary("OffsetBlue", "Offset B", 11, "offset_b", 0, 50),
+        ..Log("Shadow", 0), ..Log("Midtone", 1), ..Log("Highlight", 2)
     ];
 
     public static ResolveControl Get(string id) => All.First(control => control.Id == id);
@@ -61,6 +89,11 @@ internal sealed record ResolveControl(string Id, string Name, ControlKind Kind, 
 
     private static ResolveControl Adjust(string id, string name, int knob, string field, double low, double high) =>
         new(id, name, ControlKind.Knob, Panel.Knobs, knob, knob, Resolve.Bank.PrimaryAdjust, field, low, high);
+
+    /// <summary>The wheels of the Log palette sit where Lift, Gamma and Gain are.</summary>
+    private static IEnumerable<ResolveControl> Log(string name, int wheel) =>
+        new[] { Wheel(name, wheel, "log" + name.ToLowerInvariant(), -1, 1) }.Concat(Balance(name, wheel, "log" + name.ToLowerInvariant(), -1, 1)).Select(control =>
+            control with { Id = "Log" + control.Id, Name = "Log " + control.Name.Replace("Bal ", ""), Bank = Resolve.Bank.Tools.First(bank => bank.Id == "Log") });
 
     // Every wheel has two ball axes and a ring, then a color reset and a level reset. No bank: any Primary bank will do.
     private static ResolveControl Wheel(string name, int wheel, string field, double low, double high) =>
@@ -107,23 +140,40 @@ internal sealed class ResolveDial(ResolveControl control, ResolveApp app, Motion
     public AdjustmentValue? Value => ValueOf(control, app, read);
 
     public static AdjustmentValue? ValueOf(ResolveControl control, ResolveApp app, Func<string, string?> read) =>
-        app.IsConnected && read(control.Field) is { } text
+        app.IsConnected && control.Field.Length > 0 && read(control.Field) is { } text
         && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
             ? new(Math.Clamp((value - control.Low) / (control.High - control.Low), 0, 1), control.Prefix + text)
             : null;
 }
 
 /// <summary>One of the twelve knobs of whichever bank Resolve has open, named by Resolve itself.</summary>
-internal sealed class NativeDial(int knob, ResolveApp app, Motion motion, Func<string, string?> read) : IDial
+internal sealed class NativeDial(int dial, ResolveApp app, Motion motion, Func<string, string?> read) : IDial
 {
-    public string Id => $"Native{knob + 1}";
-    public string Name => app.KnobLabel(knob) is { Length: > 0 } label ? label : "-";
+    private int Knob => app.KnobFor(dial);
+    public string Id => $"Native{dial + 1}";
+    public string Name => app.KnobLabel(Knob) is { Length: > 0 } label ? label : "-";
     public void Turn(int ticks) =>
-        app.Turn(Panel.Knobs, knob, null, BankRule.Current, motion.Shape(Id, ticks) * app.StepFor(ControlKind.Knob));
-    public void Reset() => app.Press(Panel.Knobs, knob, null, BankRule.Current);
+        app.Turn(Panel.Knobs, Knob, null, BankRule.Current, motion.Shape(Id, ticks) * app.StepFor(ControlKind.Knob));
+    public void Reset() => app.Press(Panel.Knobs, Knob, null, BankRule.Current);
 
-    /// <summary>Only the Primary banks have numbers that can be read.</summary>
-    public AdjustmentValue? Value => app.BankTitle is var title && ResolveControl.All.FirstOrDefault(control =>
-        control.Panel == Panel.Knobs && control.Encoder == knob && control.Bank?.Title == title) is { } control
-        ? ResolveDial.ValueOf(control, app, read) : null;
+    /// <summary>Only the Primary and Log banks have numbers that can be read.</summary>
+    public AdjustmentValue? Value => ControlOf(app.BankTitle, Knob, Name) is { } control ? ResolveDial.ValueOf(control, app, read) : null;
+
+    /// <summary>The Log knobs are found by name, because some of them are in no other bank.</summary>
+    internal static ResolveControl? ControlOf(string title, int knob, string name) => title == "Log"
+        ? name.ToUpperInvariant() switch
+        {
+            "R OFFSET" => ResolveControl.Get("OffsetRed"),
+            "G OFFSET" => ResolveControl.Get("OffsetGreen"),
+            "B OFFSET" => ResolveControl.Get("OffsetBlue"),
+            "MASTER OFFSET" => ResolveControl.Get("Offset"),
+            "LOW RANGE" => ResolveControl.Get("Pivot") with { Field = "low_range" },
+            "HIGH RANGE" => ResolveControl.Get("Pivot") with { Field = "high_range" },
+            "CONTRAST" => ResolveControl.Get("Contrast"),
+            "PIVOT" => ResolveControl.Get("Pivot"),
+            "SATURATION" => ResolveControl.Get("Saturation"),
+            "HUE" => ResolveControl.Get("Hue"),
+            _ => null
+        }
+        : ResolveControl.All.FirstOrDefault(control => control.Panel == Panel.Knobs && control.Encoder == knob && control.Bank?.Title == title);
 }

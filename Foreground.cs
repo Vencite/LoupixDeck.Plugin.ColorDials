@@ -21,6 +21,39 @@ internal static partial class Foreground
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return false; }
     }
 
+    /// <summary>The main window of a program, or 0 when it is not running.</summary>
+    public static nint MainWindowOf(string processName)
+    {
+        nint window = 0;
+        foreach (var process in Process.GetProcessesByName(processName))
+            using (process)
+            {
+                try { if (window == 0) window = process.MainWindowHandle; }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            }
+        return window;
+    }
+
+    /// <summary>Milliseconds since the mouse or the keyboard was used.</summary>
+    public static uint IdleTime
+    {
+        get
+        {
+            var info = new LastInput { Size = 8 };
+            return OperatingSystem.IsWindows() && GetLastInputInfo(ref info) ? (uint)Environment.TickCount - info.Time : 0;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInput
+    {
+        public uint Size, Time;
+    }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetLastInputInfo(ref LastInput info);
+
     [LibraryImport("user32.dll")]
     private static partial nint GetForegroundWindow();
 

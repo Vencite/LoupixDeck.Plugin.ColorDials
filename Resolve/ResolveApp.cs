@@ -16,24 +16,30 @@ internal enum BankRule
 }
 
 /// <summary>A button of the transport panel, reached through one of its two menus unless it has its own key.</summary>
-internal sealed record PanelAction(string Id, string Name, string Icon, Panel Panel, int Button, int? Menu = null)
+internal sealed record PanelAction(string Id, string Name, string Icon, Panel Panel, int Button, int? Menu = null, string? Picture = null, string? Caption = null)
 {
+    /// <summary>Checked before the press, for actions that must not hit another key by mistake.</summary>
+    public string[]? Labels { get; init; }
+
     private const int Timeline = 12;
     private const int Nodes = 18;
 
     public static readonly IReadOnlyList<PanelAction> All =
     [
-        new("PreviousNode", "Previous Node", "\U000F0141", Panel.Transport, 9, Nodes),
-        new("NextNode", "Next Node", "\U000F0142", Panel.Transport, 10, Nodes),
+        new("PreviousNode", "Previous Node", "\U000F0141", Panel.Transport, 9, Nodes, "node-previous", "Prev Node"),
+        new("NextNode", "Next Node", "\U000F0142", Panel.Transport, 10, Nodes, "node-next"),
         new("ToggleNode", "Node On/Off", "\U000F0425", Panel.Transport, 4, Nodes),
-        new("AddSerialNode", "Add Serial Node", "\U000F0415", Panel.Transport, 0, Nodes),
-        new("AddParallelNode", "Add Parallel Node", "\U000F0417", Panel.Transport, 1, Nodes),
-        new("AddLayerNode", "Add Layer Node", "\U000F0E09", Panel.Transport, 2, Nodes),
+        new("AddSerialNode", "Add Serial Node", "\U000F0415", Panel.Transport, 0, Nodes, "node-serial", "Add Serial"),
+        new("AddParallelNode", "Add Parallel Node", "\U000F0417", Panel.Transport, 1, Nodes, "node-parallel", "Add Parallel"),
+        new("AddLayerNode", "Add Layer Node", "\U000F0E09", Panel.Transport, 2, Nodes, "node-layer", "Add Layer"),
         new("GrabStill", "Grab Still", "\U000F0100", Panel.Transport, 6, Nodes),
         new("PlayStill", "Play Still", "\U000F02E9", Panel.Transport, 7, Nodes),
         new("GradeUndo", "Undo Grade", "\U000F054C", Panel.Transport, 2, Timeline),
         new("GradeRedo", "Redo Grade", "\U000F044E", Panel.Transport, 5, Timeline),
-        new("Bypass", "Bypass Grades", "\U000F0209", Panel.Wheels, 7)
+        new("ToggleAllNodes", "All Nodes On/Off", "\U000F06D1", Panel.Transport, 3, Nodes, null, "All On/Off")
+            { Labels = ["En/Dis All", "Enable All", "Disable All"] },
+        new("ResetNode", "Reset Node", "\U000F099B", Panel.Transport, 11, Nodes) { Labels = ["Base Mem", "Base Memory"] },
+        new("Bypass", "Bypass Grades", "\U000F0209", Panel.Wheels, 7, Caption: "Bypass")
     ];
 
     public static string MenuTitle(int menu) => menu == Timeline ? "Menu A" : "Menu B";
@@ -58,6 +64,7 @@ internal sealed class ResolveApp : IPanelApp, IDisposable
     private readonly Action _changed;
     private volatile IPanelLink? _link;
     private volatile bool _registered;
+    private volatile Bank? _last;
 
     public ResolveApp(IPluginLogger? log, Action changed)
     {
@@ -79,7 +86,7 @@ internal sealed class ResolveApp : IPanelApp, IDisposable
         ControlKind.Wheel => WheelStep, ControlKind.Balance => BalanceStep, _ => KnobStep
     };
 
-    private sealed record Work(Panel Panel, int Index, bool IsPress, Bank? Bank, BankRule Rule, int? Menu = null);
+    private sealed record Work(Panel Panel, int Index, bool IsPress, Bank? Bank, BankRule Rule, int? Menu = null, string[]? Labels = null);
 
     public void Dispose() => _work.Writer.TryComplete();
 
@@ -103,13 +110,28 @@ internal sealed class ResolveApp : IPanelApp, IDisposable
 
     public void Run(PanelAction action)
     {
-        if (IsConnected) _work.Writer.TryWrite(new(action.Panel, action.Button, true, null, BankRule.Current, action.Menu));
+        if (IsConnected) _work.Writer.TryWrite(new(action.Panel, action.Button, true, null, BankRule.Current, action.Menu, action.Labels));
     }
 
     public void Open(Bank bank)
     {
         // Button -1 only opens the bank.
         if (IsConnected) _work.Writer.TryWrite(new(Panel.Tools, -1, true, bank, BankRule.Exact));
+    }
+
+    /// <summary>Goes back to the palette that was used last, or from there to Primary.</summary>
+    public void OpenLast()
+    {
+        if (_last is not { } last) return;
+        Open(IsOpen(last) ? Bank.Primary : last);
+    }
+
+    /// <summary>Presses a key of the palette that is open, unless it has no name.</summary>
+    public void PressToolKey(int key)
+    {
+        string label = PaletteLabel(key);
+        if (label is MoreDials or FirstDials) ToggleDials();
+        else if (label.Length > 0) Press(Panel.Tools, KeyOrder(Title(Panel.Tools), key), null, BankRule.Current);
     }
 
     private async Task WorkAsync()
@@ -124,6 +146,11 @@ internal sealed class ResolveApp : IPanelApp, IDisposable
                     lock (_sync)
                         if (_moves.Remove(work, out amount) && !ready) amount = 0;
                 if (!ready || _link is not { } link) continue;
+                if (work.Labels is { } labels && !labels.Contains(Label(work.Panel, work.Index), StringComparer.OrdinalIgnoreCase))
+                {
+                    _log?.Warn($"Resolve shows '{Label(work.Panel, work.Index)}' instead of '{labels[0]}', so it was not pressed.");
+                    continue;
+                }
                 if (!work.IsPress) Move(link, work.Panel, work.Index, amount);
                 else if (work.Index >= 0) Pulse(link, work.Panel, work.Index);
             }
@@ -147,9 +174,25 @@ internal sealed class ResolveApp : IPanelApp, IDisposable
             _ => work.Bank
         };
         if (bank is null || IsOpen(bank)) return true;
+        if (bank.Key is not { } key) return await FindAsync(bank).ConfigureAwait(false);
         string menuTitle = bank.Menu == Bank.MenuA ? "Master Menu A" : "Master Menu B";
         return await PressUntilAsync(Panel.Tools, bank.Menu, () => Title(Panel.Tools) == menuTitle, menuTitle).ConfigureAwait(false)
-               && await PressUntilAsync(Panel.Tools, bank.Key, () => IsOpen(bank), bank.Title).ConfigureAwait(false);
+               && await PressUntilAsync(Panel.Tools, key, () => IsOpen(bank), bank.Title).ConfigureAwait(false);
+    }
+
+    private async Task<bool> FindAsync(Bank bank)
+    {
+        foreach (var (menu, title) in new[] { (Bank.MenuA, "Master Menu A"), (Bank.MenuB, "Master Menu B") })
+        {
+            if (!await PressUntilAsync(Panel.Tools, menu, () => Title(Panel.Tools) == title, title).ConfigureAwait(false)) return false;
+            // The names are sent after the title.
+            await Task.Delay(KeyDelay).ConfigureAwait(false);
+            for (int key = 0; key < ToolKeys; key++)
+                if (bank.IsNamed(ToolLabel(key)))
+                    return await PressUntilAsync(Panel.Tools, key, () => IsOpen(bank), bank.Name).ConfigureAwait(false);
+        }
+        _log?.Warn($"Resolve does not offer '{bank.Name}' in its panel menus.");
+        return false;
     }
 
     private async Task<bool> PressUntilAsync(Panel panel, int button, Func<bool> done, string expected)
@@ -172,7 +215,7 @@ internal sealed class ResolveApp : IPanelApp, IDisposable
         return true;
     }
 
-    private bool IsOpen(Bank bank) => Title(Panel.Knobs) == bank.Title && Title(Panel.Tools) == bank.Title;
+    private bool IsOpen(Bank bank) => bank.IsShown(Title(Panel.Tools), Title(Panel.Knobs));
 
     private static void Move(IPanelLink link, Panel panel, int encoder, double amount)
     {
@@ -239,6 +282,7 @@ internal sealed class ResolveApp : IPanelApp, IDisposable
     private void Write(Panel? panel, uint display, uint row, uint column, ReadOnlySpan<byte> data)
     {
         if (panel is null || display >= panel.Displays || row >= Panel.Rows || column >= Panel.Columns) return;
+        string before = BankTitle;
         lock (_sync)
         {
             var key = (panel, (int)display, (int)row);
@@ -252,6 +296,8 @@ internal sealed class ResolveApp : IPanelApp, IDisposable
             // The top bit marks inverse text.
             for (int index = 0; index < data.Length; index++) line[(int)column + index] = (byte)(data[index] & 0x7F);
         }
+        if (BankTitle != before) _moreDials = false;
+        if (row == 0 && Bank.Tools.FirstOrDefault(IsOpen) is { } open) _last = open;
         _changed();
     }
 
@@ -265,7 +311,49 @@ internal sealed class ResolveApp : IPanelApp, IDisposable
     /// <summary>The bank Resolve has open, as it calls it.</summary>
     public string BankTitle => Title(Panel.Knobs);
 
-    public string KnobLabel(int knob) => LabelAt(Line(Panel.Knobs, 1 + knob / 3), knob % 3);
+    public string KnobLabel(int knob) => Label(Panel.Knobs, knob);
+
+    public const int ToolKeys = 12;
+
+    /// <summary>What a key does in the palette that is open, as Resolve calls it.</summary>
+    public string ToolLabel(int key) => Label(Panel.Tools, key);
+
+    /// <summary>
+    /// The same for the palette buttons. Primary has none: its keys are mostly resets, which are easy to hit by
+    /// mistake while another palette is still opening.
+    /// </summary>
+    public string PaletteLabel(int key) =>
+        Title(Panel.Tools) is var title && (title == Bank.Primary.Title || title == Bank.PrimaryAdjust.Title) ? ""
+            : ToolLabel(KeyOrder(title, key)) is { Length: > 0 } label ? label
+            : HasMoreDials && Title(Panel.Tools).Length > 0 && key == LastFreeKey() ? (_moreDials ? FirstDials : MoreDials) : "";
+
+    /// <summary>
+    /// The key of the panel behind a palette button. A layout often has its way back on the last button, so in Power
+    /// Windows, which uses all twelve, Previous is there and not Track Forward.
+    /// </summary>
+    internal static int KeyOrder(string title, int button) => title != "PowerWindow" ? button : button switch { 7 => 11, 11 => 7, _ => button };
+
+    internal const string MoreDials = "More Dials", FirstDials = "First Dials";
+    private volatile bool _moreDials;
+
+    /// <summary>Whether the open palette uses more than the first six knobs.</summary>
+    public bool HasMoreDials => Enumerable.Range(6, 6).Any(knob => KnobLabel(knob).Length > 0);
+
+    /// <summary>Lets the first six palette dials control knobs 7 to 12, or goes back.</summary>
+    public void ToggleDials()
+    {
+        _moreDials = !_moreDials && HasMoreDials;
+        _changed();
+    }
+
+    /// <summary>The knob a palette dial controls now.</summary>
+    public int KnobFor(int dial) => _moreDials && dial < 6 ? dial + 6 : dial;
+
+    // Not the last key, because a layout often has its way back there.
+    private int LastFreeKey() => Enumerable.Range(0, ToolKeys - 1).LastOrDefault(key => ToolLabel(key).Length == 0, -1);
+
+    // An arrow marks a key that opens another menu.
+    private string Label(Panel panel, int slot) => LabelAt(Line(panel, 1 + slot / 3), slot % 3).TrimEnd(' ', '>');
 
     /// <summary>
     /// A row holds three labels, centered over the knobs. Long ones nearly touch, so each word goes to the

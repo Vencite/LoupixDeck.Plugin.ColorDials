@@ -19,6 +19,11 @@ internal sealed class Motion(Func<long> milliseconds)
     private readonly Dictionary<string, long> _lastTurn = [];
     private volatile bool _fine;
 
+    private long _latest;
+
+    /// <summary>When any dial was turned last.</summary>
+    public long LastTurn => Volatile.Read(ref _latest);
+
     public double FineFactor { get; set; } = 0.5;
     public double Acceleration { get; set; } = 1;
     public bool Fine { get => _fine; set => _fine = value; }
@@ -30,6 +35,7 @@ internal sealed class Motion(Func<long> milliseconds)
     public double Shape(string dial, int ticks)
     {
         long now = milliseconds();
+        Volatile.Write(ref _latest, now);
         double elapsed;
         lock (_lastTurn)
         {

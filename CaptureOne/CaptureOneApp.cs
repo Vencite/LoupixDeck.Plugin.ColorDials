@@ -10,6 +10,16 @@ namespace LoupixDeck.Plugin.ColorDials.CaptureOne;
 /// </summary>
 internal sealed record CaptureOneParameter(string Id, string Name, uint Number, double Low, double High, double Step, string Format)
 {
+    /// <summary>The menu folder it is in.</summary>
+    public string Folder => Id switch
+    {
+        "LayerOpacity" or "Zoom" => "Layer and Zoom",
+        _ when Id.StartsWith("Sharpen", StringComparison.Ordinal) || Id.StartsWith("Noise", StringComparison.Ordinal)
+            || Id.StartsWith("Grain", StringComparison.Ordinal) => "Sharpening, Noise and Grain",
+        _ when Id.EndsWith('X') || Id.EndsWith('Y') || Id.EndsWith("Lightness", StringComparison.Ordinal) => "Color Balance",
+        _ => "Exposure and Color"
+    };
+
     public static readonly IReadOnlyList<CaptureOneParameter> All =
     [
         new("Exposure", "Exposure", 0x26, -4, 4, 0.05, "0.00"), Percent("Contrast", 0x28, 50), Percent("Brightness", 0x2A, 50),

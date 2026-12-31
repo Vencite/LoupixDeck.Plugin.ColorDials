@@ -8,15 +8,19 @@ namespace LoupixDeck.Plugin.ColorDials.Resolve;
 
 /// <summary>
 /// Reads the numbers in Resolve's Primaries palette the way a screen reader does, because the panel connection
-/// does not carry them. Needs Color Wheels or Color Bars open. While another program is in front the last
+/// does not carry them. Needs Color Wheels, Color Bars or Log Wheels open. While another program is in front the last
 /// numbers stay, and are still updated if Windows can reach the palette.
 /// Has its own thread, so a slow answer never holds up a dial.
 /// </summary>
 internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDisposable
 {
-    private const int ReadInterval = 80;
-    private const int SearchInterval = 2000;
+    private const int ReadInterval = 30;
+    private const int SearchInterval = 400;
     private const int BackgroundInterval = 500;
+    private const int LookupInterval = 2000;
+
+    /// <summary>How long after a turn the numbers are read at full speed while another program is in front.</summary>
+    private const int TurnSettles = 2000;
 
     private static readonly string[] Channels = ["y", "r", "g", "b"];
     private static readonly Dictionary<string, string> Shared = new()
@@ -27,9 +31,16 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
     };
     private static readonly Dictionary<string, string> WheelFields = new(Shared);
     private static readonly Dictionary<string, string> BarFields = new(Shared);
+    private static readonly Dictionary<string, string> LogFields = new(Shared) { ["lowRangeSlider"] = "low_range", ["highRangeSlider"] = "high_range" };
 
     static PrimariesReader()
     {
+        foreach (string channel in Channels[1..])
+        {
+            foreach (string wheel in new[] { "shadow", "midtone", "highlight" })
+                LogFields[$"{wheel}{channel.ToUpperInvariant()}LabelSlider"] = $"log{wheel}_{channel}";
+            LogFields[$"offset{channel.ToUpperInvariant()}LabelSlider"] = "offset_" + channel;
+        }
         string[] barChannels = ["Luminance", "Red", "Green", "Blue"];
         foreach (var (field, bar) in new[] { ("lift", "Black"), ("gamma", "Gamma"), ("gain", "Gain"), ("offset", "Offset") })
             for (int channel = 0; channel < Channels.Length; channel++)
@@ -45,6 +56,9 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
     private volatile bool _enabled = true;
     private volatile bool _forget;
     private int _started;
+
+    /// <summary>When a dial was turned last, in milliseconds.</summary>
+    public Func<long> LastTurn { get; init; } = () => long.MinValue / 2;
 
     public bool Enabled
     {
@@ -63,7 +77,22 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
         _wanted[field] = true;
         if (Interlocked.Exchange(ref _started, 1) == 0)
             new Thread(Run) { IsBackground = true, Name = "ColorDials values" }.Start();
-        return _values.GetValueOrDefault(field);
+        return IsLogLevel(field) ? LogLevel(field, Read) : _values.GetValueOrDefault(field);
+    }
+
+    private static bool IsLogLevel(string field) => field.StartsWith("log", StringComparison.Ordinal) && field.EndsWith("_y", StringComparison.Ordinal);
+
+    /// <summary>The Log wheels show no brightness, so their level is the average of the three colors.</summary>
+    internal static string? LogLevel(string field, Func<string, string?> read)
+    {
+        double sum = 0;
+        foreach (string channel in Channels[1..])
+        {
+            if (read(field[..^1] + channel) is not { } text) return null;
+            sum += double.Parse(text, CultureInfo.InvariantCulture);
+        }
+        double level = Math.Round(sum / 3, 2);
+        return (level == 0 ? 0 : level).ToString("0.00", CultureInfo.InvariantCulture);
     }
 
     /// <summary>Drops the numbers, because Resolve closed.</summary>
@@ -83,7 +112,7 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
             var automation = Uia.Create();
             Dictionary<string, IUIAutomationElement>? texts = null;
             nint window = 0;
-            long nextSearch = 0, nextBackground = 0;
+            long nextSearch = 0, nextBackground = 0, nextLookup = 0;
             while (!_stop.Wait(ReadInterval))
             {
                 if (_forget || !_enabled)
@@ -102,8 +131,14 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
                     texts = null;
                     nextSearch = 0;
                 }
+                // Resolve may be open behind another program since before the plugin started.
+                if (window == 0 && Environment.TickCount64 >= nextLookup)
+                {
+                    nextLookup = Environment.TickCount64 + LookupInterval;
+                    window = Foreground.MainWindowOf("Resolve");
+                }
                 if (window == 0) continue;
-                if (!inFront)
+                if (!inFront && Environment.TickCount64 - LastTurn() > TurnSettles)
                 {
                     if (Environment.TickCount64 < nextBackground) continue;
                     nextBackground = Environment.TickCount64 + BackgroundInterval;
@@ -115,6 +150,12 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
                         if (Environment.TickCount64 < nextSearch) continue;
                         nextSearch = Environment.TickCount64 + SearchInterval;
                         texts = Find(automation, automation.ElementFromHandle(window));
+                        // Another palette shows other numbers. Those it does not have are not known any more.
+                        if (texts is not null && _values.Keys.Where(field => !texts.ContainsKey(field)).ToArray() is { Length: > 0 } gone)
+                        {
+                            foreach (string field in gone) _values.TryRemove(field, out _);
+                            changed();
+                        }
                     }
                     if (texts is null || !Update(texts))
                     {
@@ -127,6 +168,7 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
                 {
                     texts = null;
                     if (inFront) Clear();
+                    else window = 0;
                 }
             }
         }
@@ -174,7 +216,8 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
         {
             string id = Id(group);
             var fields = id.EndsWith(".colorWheelsStackedWidget.threeWayColorWidget", StringComparison.Ordinal) ? WheelFields
-                : id.EndsWith(".colorWheelsStackedWidget.primaryWidget", StringComparison.Ordinal) ? BarFields : null;
+                : id.EndsWith(".colorWheelsStackedWidget.primaryWidget", StringComparison.Ordinal) ? BarFields
+                : id.EndsWith(".colorWheelsStackedWidget.LogGradeColorWidget", StringComparison.Ordinal) ? LogFields : null;
             if (fields is null || IsHidden(group)) continue;
 
             var found = new Dictionary<string, IUIAutomationElement>();

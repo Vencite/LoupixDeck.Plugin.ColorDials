@@ -45,18 +45,69 @@ var captureOne = new CaptureOneApp(() => { }, () => captureOneInFront);
 using var hub = new TangentHub([resolve, captureOne], new ConsoleLog(), () => { }, port);
 hub.Start();
 
-plugin.BuildCommands(resolve, captureOne, new PrimariesReader(null, () => { }));
+plugin.BuildCommands(resolve, captureOne, new PrimariesReader(null, () => { }), new EditSession(null, () => false, () => { }));
 var descriptors = plugin.GetCommands().Select(command => command.Descriptor).ToArray();
-var menu = (await plugin.GetMenuNodes(ButtonTargets.RotaryEncoder)).Single();
+var menu = (await plugin.GetMenuNodes(ButtonTargets.All)).Single();
 Check(descriptors.All(command => command.Group == menu.Name) && descriptors.Select(command => command.CommandName).Distinct().Count() == descriptors.Length,
     "All commands are in one group and have unique names.");
-Check(menu.Children.SelectMany(folder => folder.Children).Select(node => node.CommandName).Order()
+Check(menu.Children.SelectMany(Leaves).Select(node => node.CommandName).Order()
     .SequenceEqual(descriptors.Where(command => command.HiddenFromMenu).Select(command => command.CommandName).Order()),
     "Every command is in one folder, or directly in the group.");
 var buttonMenu = (await plugin.GetMenuNodes(ButtonTargets.TouchButton)).Single();
-Check(buttonMenu.Children.Any() && buttonMenu.Children.SelectMany(folder => folder.Children).All(node => node.CommandName is not ("ColorDials.Contrast" or "ColorDials.Native1")),
+Check(buttonMenu.Children.Any() && buttonMenu.Children.SelectMany(Leaves).All(node => node.CommandName is not ("ColorDials.Contrast" or "ColorDials.Native1")),
     "Buttons are not offered dials.");
-Console.WriteLine("    " + string.Join(", ", menu.Children.Select(folder => $"{folder.Name} {folder.Children.Count}")));
+var dialMenu = (await plugin.GetMenuNodes(ButtonTargets.RotaryEncoder)).Single().Children.SelectMany(Leaves).ToArray();
+Check(dialMenu.Where(node => node.RotaryGroup is not null).Select(node => node.RotaryGroup!).ToArray() is { Length: > 50 } groups
+    && groups.All(group => group.Count == 3 && group.Values.Select(command => command.CommandName).Distinct().Count() == 1), "One assignment sets up the whole dial.");
+Check(DialStrips.Short("Lift Bal X") == "Lift X" && DialStrips.Short("Position Y") == "Pos Y" && DialStrips.Short("Log Shadow X") == "Shadow X", "Dial names are short on the strip.");
+Check(menu.Children.Select(app => app.Name).SequenceEqual(["DaVinci Resolve", "Capture One"]), "Each application has its own folder.");
+foreach (var app in menu.Children)
+    Console.WriteLine($"    {app.Name}: " + string.Join(", ", app.Children.Select(folder => $"{folder.Name} {folder.Children.Count}")));
+
+Check(WheelTileCommand.Dot("1.00 1.00 1.00 1.00", 1.12) is { X: 0, Y: 0 }, "A neutral wheel has its dot in the middle.");
+var measured = WheelTileCommand.Dot("1.00 1.51 1.90 0.01", 1.12)!.Value;
+// Dot positions measured on screenshots of Resolve, as a part of the wheel's radius.
+Check(Math.Abs(measured.X + 0.796) < 0.02 && Math.Abs(measured.Y + 0.093) < 0.02, "The Gain dot is where Resolve drew it.");
+measured = WheelTileCommand.Dot("0.00 -0.02 0.17 -0.14", 0.33)!.Value;
+Check(Math.Abs(measured.X + 0.401) < 0.02 && Math.Abs(measured.Y + 0.249) < 0.02, "The Lift dot is where Resolve drew it.");
+measured = WheelTileCommand.Dot("0.00 -0.11 -0.12 0.34", 0.25)!.Value;
+Check(Math.Abs(measured.X - 0.917) < 0.02 && Math.Abs(measured.Y + 0.05) < 0.02, "The Gamma dot is where Resolve drew it.");
+measured = WheelTileCommand.Dot("0.00 -0.33 -0.14 0.17", ColorDialsPlugin.LogOuter.Range)!.Value;
+Check(Math.Abs(measured.X - 0.223) < 0.02 && Math.Abs(measured.Y + 0.142) < 0.02, "The Log Highlight dot is where Resolve drew it.");
+measured = WheelTileCommand.Dot("0.00 0.41 0.40 0.37", ColorDialsPlugin.LogMiddle.Range)!.Value;
+Check(Math.Abs(measured.X + 0.092) < 0.02 && Math.Abs(measured.Y - 0.035) < 0.02, "The Log Midtone dot is where Resolve drew it.");
+var log = new Dictionary<string, string> { ["logshadow_r"] = "0.28", ["logshadow_g"] = "0.30", ["logshadow_b"] = "0.26", ["logmidtone_r"] = "-0.01",
+    ["logmidtone_g"] = "0.00", ["logmidtone_b"] = "0.00" };
+Check(ResolveControl.Get("LogShadow").Field == "logshadow_y" && PrimariesReader.LogLevel("logshadow_y", log.GetValueOrDefault) == "0.28"
+    && PrimariesReader.LogLevel("logmidtone_y", log.GetValueOrDefault) == "0.00" && PrimariesReader.LogLevel("loghighlight_y", log.GetValueOrDefault) is null,
+    "A Log wheel shows the average of its colors.");
+Check(NativeDial.ControlOf("Log", 8, "Low Range")?.Field == "low_range" && NativeDial.ControlOf("Log", 3, "Master Offset")?.Field == "offset_g"
+    && NativeDial.ControlOf("Primary", 3, "Contrast")?.Field == "contrast" && NativeDial.ControlOf("Curves", 3, "Contrast") is null, "Palette dials in Log have values.");
+// Where the arc ended on the same screenshots, in degrees after its start.
+foreach (var (values, shape, end) in new[]
+         {
+             ("1.00 0.87 0.77 1.50", ColorDialsPlugin.Gain, 152), ("1.00 1.51 1.90 0.01", ColorDialsPlugin.Gain, 187),
+             ("0.01 -0.02 0.17 -0.14", ColorDialsPlugin.Lift, 220), ("0.00 -0.11 -0.12 0.34", ColorDialsPlugin.Gamma, 136),
+             ("0.00 0.00 0.00 0.00", ColorDialsPlugin.Lift, 180), ("1.00 1.00 1.00 1.00", ColorDialsPlugin.Gain, 180)
+         })
+    Check(Math.Abs(WheelTileCommand.Arc(values, shape)!.Value - end) < 3, $"The arc for {values} ends where Resolve drew it.");
+string[] cube = ["TITLE \"x\"", "LUT_3D_SIZE 2", "", "0 0 0", "1 0 0", "0 1 0", "1 1 0", "0 0 1", "1 0 1", "0 1 1", "1 0.5 0.9"];
+var ramp = EditSession.GrayRamp(cube)!;
+Check(ramp.SequenceEqual([0, 0, 0, 1, 0.5, 0.9]) && EditSession.GrayRamp(cube[..^1]) is null, "The gray steps of a LUT are read.");
+Check(CurveTileCommand.Output(ramp, 1, 0.5) == 0.25 && CurveTileCommand.Output(ramp, 0, 1) == 1 && !CurveTileCommand.IsStraight(ramp)
+    && CurveTileCommand.IsStraight([0, 0, 0, 0.5, 0.501, 0.5, 1, 1, 1]), "The tone curve follows the LUT.");
+Check(EditSession.MayHaveChanged(readAt: 10000, usedAt: 9000) && !EditSession.MayHaveChanged(readAt: 10000, usedAt: 8000), "A late change of the grade is still read.");
+string[] ownPictures = ["wheel", "bars", "log", "curves", "window", "node", "marker", "clip-marker"];
+Check(ownPictures.All(TileStyle.IsPicture) && TileStyle.Layout("Test", "\U000F0349", "wheel").Layers.Count == 2, "The tiles have their own pictures.");
+Check(KeyLook.All.Values.All(look => TileStyle.IsPicture(look.Icon)) && descriptors.All(command => command.Icon is null || TileStyle.Picture(command.Icon) is not null),
+    "Every icon has a picture.");
+Check(ResolveControl.All.Select(control => control.Id).Concat(EditControl.All.Select(control => control.Id)).All(id => DialLook.Of(id, 0) is { Icon: not "knob" } look
+    && TileStyle.IsPicture(look.Icon)) && DialLook.Of("R Offset", 0) != DialLook.Of("G Offset", 0) && DialLook.Of("Tilt", 0) != DialLook.Of("Pan", 0), "Every dial has its own icon.");
+Check(TileStyle.ColorOf("node-serial") != TileStyle.Icon && TileStyle.ColorOf("wheel") == TileStyle.Icon, "Nodes have their own color.");
+Check(ClipTileCommand.Status("locked", "V2") == "V2 locked" && ClipTileCommand.Status("", "") == "Not connected", "The clip tile tells why.");
+Check(WheelTileCommand.Dot("1.00 - 1.00 1.00", 1.12) is null, "No dot without a value.");
+Check(EditControl.All.All(control => string.Format(System.Globalization.CultureInfo.InvariantCulture, control.Request, -0.25).Contains(" -0.25")),
+    "Edit requests carry their amount.");
 
 using (var fake = await FakeResolve.ConnectAsync(port))
 {
@@ -87,6 +138,25 @@ using (var fake = await FakeResolve.ConnectAsync(port))
     Dial("Lift").Turn(1);
     await Until(() => fake.Bank == "Primary" && fake.Moved("Lift ring") == 40, "Lift leaves the Log bank first.");
 
+    resolve.Open(Bank.Tools.First(bank => bank.Id == "HighClip"));
+    await Until(() => fake.Bank == "H Clip", "Soft clip is found by its name in the second menu.");
+    resolve.OpenLast();
+    await Until(() => fake.Bank == "Primary", "The last palette button returns to Primary.");
+    resolve.OpenLast();
+    await Until(() => fake.Bank == "H Clip" && resolve.ToolLabel(1) == "Add Circle", "It goes back to the palette, whose keys have names.");
+    resolve.PressToolKey(1);
+    await Until(() => fake.Pressed.Contains("H Clip key 1"), "A palette key is pressed.");
+    resolve.PressToolKey(2);
+    resolve.Run(PanelAction.All.First(action => action.Id == "ResetNode"));
+    await Until(() => fake.Pressed.Contains("Menu B/11"), "Reset Node is pressed when Resolve names it.");
+    Check(!fake.Pressed.Contains("H Clip key 2"), "A palette key without a name is not pressed.");
+    fake.NodeReset = "Delete Node";
+    resolve.Run(PanelAction.All.First(action => action.Id == "GradeUndo"));
+    await Until(() => fake.Pressed.Contains("Menu A/2"), "Undo goes through the other menu.");
+    resolve.Run(PanelAction.All.First(action => action.Id == "ResetNode"));
+    await Task.Delay(300);
+    Check(fake.Pressed.Count(press => press == "Menu B/11") == 1, "Another action in its place is not pressed.");
+
     resolve.Run(PanelAction.All.First(action => action.Id == "NextNode"));
     await Until(() => fake.Pressed.Contains("Menu B/10"), "A node action goes through its menu.");
     Check(Dial("Contrast").Value is { Text: "1.25", Normalized: 0.625 }, "A value has text and a position.");
@@ -98,6 +168,24 @@ using (var fake = await FakeResolve.ConnectAsync(port))
     Check(knobDial.IsStale(), "A changed number asks for a redraw.");
     number = null;
     Check(knobDial.GetValue(context) is null && knobDial.GetValueText(context) == "Contrast", "Without a number only the name is shown.");
+    Check(ResolveApp.KeyOrder("PowerWindow", 7) == 11 && ResolveApp.KeyOrder("PowerWindow", 11) == 7 && ResolveApp.KeyOrder("Node", 11) == 11,
+        "Track Forward is not on the last button.");
+    Dial("LogMidtone").Turn(1);
+    await Until(() => resolve.BankTitle == "Log" && fake.Moved("Gamma ring") != 0, "A Log wheel opens Log and turns.");
+    await Until(() => resolve.KnobLabel(6) == "Contrast", "The Log labels arrive.");
+    var paletteDial = new NativeDial(0, resolve, steady, _ => null);
+    Check(paletteDial.Name == "R Offset" && resolve.PaletteLabel(10) == ResolveApp.MoreDials, "A palette with more than six knobs offers the rest.");
+    resolve.PressToolKey(10);
+    Check(paletteDial.Name == "Contrast" && resolve.PaletteLabel(10) == ResolveApp.FirstDials, "The first dials control the other knobs.");
+    paletteDial.Turn(1);
+    await Until(() => fake.Moved("Log/Contrast") > 0, "The knob behind the name turns.");
+    resolve.Open(Bank.Primary);
+    await Until(() => resolve.BankTitle == "Primary", "Primary opens.");
+    await Until(() => resolve.KnobFor(0) == 0, "Another palette starts with its first knobs.");
+    int presses = fake.Pressed.Count;
+    for (int key = 0; key < ResolveApp.ToolKeys; key++) resolve.PressToolKey(key);
+    await Task.Delay(150);
+    Check(fake.Pressed.Count == presses && Enumerable.Range(0, ResolveApp.ToolKeys).All(key => resolve.PaletteLabel(key) == ""), "Primary has no palette buttons.");
     var knob = new NativeDial(3, resolve, steady, field => field == "contrast" ? "1.25" : null);
     Check(knob.Value is { Text: "1.25" }, "A native knob in a Primary bank has its value.");
 
@@ -133,6 +221,7 @@ blocked.Start();
 await Until(() => blocked.Problem?.Contains("in use") == true, "A taken port is reported.");
 Console.WriteLine("ColorDials smoke check passed.");
 
+static IEnumerable<MenuNode> Leaves(MenuNode node) => node.CommandName is null && node.RotaryGroup is null ? node.Children.SelectMany(Leaves) : [node];
 static string Labels(string line) => string.Join('|', Enumerable.Range(0, 3).Select(slot => ResolveApp.LabelAt(line, slot)));
 
 static void Check(bool ok, string what)
@@ -240,11 +329,13 @@ internal sealed class FakeResolve : FakeApp
     {
         ["Primary"] = ["Lift Y", "Gamma Y", "Gain Y", "Contrast", "Pivot", "Lum Mix", "Saturation", "Hue", "Offset", "R", "G", "B"],
         ["Primary Adj"] = ["Highlights", "Boost", "Temp", "Shadows", "Detail", "Tint", "", "", "", "", "", ""],
-        ["Log"] = ["", "", "", "", "", "", "", "", "", "", "", ""]
+        ["Log"] = ["R Offset", "G Offset", "B Offset", "Master", "", "", "Contrast", "Pivot", "Low Range", "Sat", "Hue", "High Range"],
+        ["H Clip"] = ["R Clip", "G Clip", "B Clip", "", "", "", "", "", "", "", "", ""]
     };
     private readonly Dictionary<string, double> _moves = [];
     private string _menu = "", _transportMenu = "Menu A";
     public volatile string Bank = "Primary";
+    public volatile string NodeReset = "Base Mem";
     public volatile bool Deaf;
     public readonly System.Collections.Concurrent.ConcurrentBag<string> Pressed = [];
 
@@ -275,15 +366,23 @@ internal sealed class FakeResolve : FakeApp
             case Tools when button is 12 or 13:
                 _menu = button == 12 ? "A" : "B";
                 Text(Tools, 0, "Master Menu " + _menu);
+                Labels(Tools, _menu == "B" ? ["", "", "", "", "", "", "", "", "", "Low Clip >", "High Clip >", ""] : new string[12]);
                 break;
             case Tools when _menu == "A":
                 _menu = "";
                 Bank = button switch { 1 => "Primary", 7 => "Primary Adj", 2 => "Log", _ => throw new InvalidOperationException("Wrong key.") };
                 Show();
                 break;
+            case Tools when _menu == "B":
+                _menu = "";
+                Bank = button == 10 ? "H Clip" : throw new InvalidOperationException("Wrong key.");
+                Show();
+                break;
+            case Tools: Pressed.Add($"{Bank} key {button}"); break;
             case Transport when button is 12 or 18:
                 _transportMenu = button == 12 ? "Menu A" : "Menu B";
                 Text(Transport, 0, _transportMenu);
+                Labels(Transport, ["", "", "", "", "", "", "", "", "", "", "", NodeReset]);
                 break;
             case Transport: Pressed.Add($"{_transportMenu}/{button}"); break;
             case Knobs: Pressed.Add($"{Bank}/{Banks[Bank][button]}"); break;
@@ -295,8 +394,14 @@ internal sealed class FakeResolve : FakeApp
     {
         Text(Knobs, 0, Bank);
         Text(Tools, 0, Bank);
+        Labels(Knobs, Banks[Bank]);
+        Labels(Tools, ["", "Add Circle", "", "", "", "", "", "", "", "", "", ""]);
+    }
+
+    private void Labels(uint panel, string?[] labels)
+    {
         for (int row = 0; row < 4; row++)
-            Text(Knobs, row + 1, string.Join(' ', Banks[Bank].Skip(row * 3).Take(3).Select(label => label.PadLeft((10 + label.Length) / 2).PadRight(10))));
+            Text(panel, row + 1, string.Join(' ', labels.Skip(row * 3).Take(3).Select(label => (label ?? "").PadLeft((10 + (label ?? "").Length) / 2).PadRight(10))));
     }
 
     private void Text(uint panel, int row, string text) => Send([0xA1u, panel, 0, row, 0, text.PadRight(32)]);
