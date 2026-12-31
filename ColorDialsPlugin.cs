@@ -59,7 +59,7 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage, IMenuC
     {
         base.Initialize(host);
         _host = host;
-        _resolve = new(host.Logger, Changed);
+        _resolve = new(host.Logger, Changed) { Shown = () => _reader?.Shown, ShowOnScreen = bank => _reader?.Open(bank) };
         _captureOne = new(Changed, () => Foreground.Is("CaptureOne"));
         _reader = new(host.Logger, Changed) { LastTurn = () => _motion.LastTurn };
         _edit = new(host.Logger, () => _resolve.IsConnected, Changed) { LastTurn = () => _motion.LastTurn };
@@ -174,7 +174,8 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage, IMenuC
         Add(Groups.CaptureOne, "Actions",
         [
             .. CaptureOneAction.All.Select(action => new ActionCommand("CaptureOne.Action." + action.Id, action.Name, action.Icon,
-                () => captureOne.Run(action)))
+                () => captureOne.Run(action), picture: action.Picture, caption: action.Caption,
+                color: action.Changes ? CaptureOneLook.AccentHex : CaptureOneLook.LightHex, back: CaptureOneLook.Back))
         ]);
 
         _strips = new(_commands.OfType<DialCommand>().ToDictionary(command => command.Descriptor.CommandName), resolve.ToggleDials);

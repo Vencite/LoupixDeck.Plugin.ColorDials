@@ -21,17 +21,23 @@ internal static partial class Foreground
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return false; }
     }
 
-    /// <summary>The main window of a program, or 0 when it is not running.</summary>
-    public static nint MainWindowOf(string processName)
+    /// <summary>The id of a running program, or 0.</summary>
+    public static uint ProcessOf(string processName)
     {
-        nint window = 0;
+        uint id = 0;
         foreach (var process in Process.GetProcessesByName(processName))
-            using (process)
-            {
-                try { if (window == 0) window = process.MainWindowHandle; }
-                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-            }
-        return window;
+            using (process) id = (uint)process.Id;
+        return id;
+    }
+
+    /// <summary>All open windows of a program. Resolve has more than one in dual screen mode or with a floating panel.</summary>
+    public static List<nint> WindowsOf(uint process)
+    {
+        var windows = new List<nint>();
+        // The limit is for the case that the order of the windows changes during the walk.
+        for (nint window = FindWindowEx(0, 0, null, null); window != 0 && windows.Count < 50; window = FindWindowEx(0, window, null, null))
+            if (GetWindowThreadProcessId(window, out uint owner) != 0 && owner == process && IsWindowVisible(window) && !windows.Contains(window)) windows.Add(window);
+        return windows;
     }
 
     /// <summary>Milliseconds since the mouse or the keyboard was used.</summary>
@@ -53,6 +59,13 @@ internal static partial class Foreground
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetLastInputInfo(ref LastInput info);
+
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial nint FindWindowEx(nint parent, nint after, string? className, string? title);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWindowVisible(nint window);
 
     [LibraryImport("user32.dll")]
     private static partial nint GetForegroundWindow();

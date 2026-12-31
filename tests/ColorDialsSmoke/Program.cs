@@ -40,7 +40,9 @@ motion.Fine = false;
 
 int port = FreePort();
 bool captureOneInFront = true;
-using var resolve = new ResolveApp(null, () => { });
+ShownPalette? shownPalette = null;
+var screen = new System.Collections.Concurrent.ConcurrentQueue<string>();
+using var resolve = new ResolveApp(null, () => { }) { Shown = () => shownPalette, ShowOnScreen = bank => screen.Enqueue(bank.Id) };
 var captureOne = new CaptureOneApp(() => { }, () => captureOneInFront);
 using var hub = new TangentHub([resolve, captureOne], new ConsoleLog(), () => { }, port);
 hub.Start();
@@ -78,6 +80,8 @@ measured = WheelTileCommand.Dot("0.00 0.41 0.40 0.37", ColorDialsPlugin.LogMiddl
 Check(Math.Abs(measured.X + 0.092) < 0.02 && Math.Abs(measured.Y - 0.035) < 0.02, "The Log Midtone dot is where Resolve drew it.");
 var log = new Dictionary<string, string> { ["logshadow_r"] = "0.28", ["logshadow_g"] = "0.30", ["logshadow_b"] = "0.26", ["logmidtone_r"] = "-0.01",
     ["logmidtone_g"] = "0.00", ["logmidtone_b"] = "0.00" };
+Check(PrimariesReader.IsButton("a.btnSizingInDSM", "btnSizing") && PrimariesReader.IsButton("a.b.btnColorWheels", "btnColorWheels")
+    && !PrimariesReader.IsButton("a.btnKeyframes", "btnKey"), "The palette buttons are found in both screen modes.");
 Check(ResolveControl.Get("LogShadow").Field == "logshadow_y" && PrimariesReader.LogLevel("logshadow_y", log.GetValueOrDefault) == "0.28"
     && PrimariesReader.LogLevel("logmidtone_y", log.GetValueOrDefault) == "0.00" && PrimariesReader.LogLevel("loghighlight_y", log.GetValueOrDefault) is null,
     "A Log wheel shows the average of its colors.");
@@ -103,6 +107,8 @@ Check(KeyLook.All.Values.All(look => TileStyle.IsPicture(look.Icon)) && descript
     "Every icon has a picture.");
 Check(ResolveControl.All.Select(control => control.Id).Concat(EditControl.All.Select(control => control.Id)).All(id => DialLook.Of(id, 0) is { Icon: not "knob" } look
     && TileStyle.IsPicture(look.Icon)) && DialLook.Of("R Offset", 0) != DialLook.Of("G Offset", 0) && DialLook.Of("Tilt", 0) != DialLook.Of("Pan", 0), "Every dial has its own icon.");
+Check(CaptureOneParameter.All.All(parameter => DialLook.Of("CaptureOne." + parameter.Id, 0) is { Icon: not "knob" } look && TileStyle.IsPicture(look.Icon))
+    && CaptureOneAction.All.All(action => action.Picture is null || TileStyle.IsPicture(action.Picture)), "Every Capture One control has its own icon.");
 Check(TileStyle.ColorOf("node-serial") != TileStyle.Icon && TileStyle.ColorOf("wheel") == TileStyle.Icon, "Nodes have their own color.");
 Check(ClipTileCommand.Status("locked", "V2") == "V2 locked" && ClipTileCommand.Status("", "") == "Not connected", "The clip tile tells why.");
 Check(WheelTileCommand.Dot("1.00 - 1.00 1.00", 1.12) is null, "No dot without a value.");
@@ -188,6 +194,20 @@ using (var fake = await FakeResolve.ConnectAsync(port))
     Check(fake.Pressed.Count == presses && Enumerable.Range(0, ResolveApp.ToolKeys).All(key => resolve.PaletteLabel(key) == ""), "Primary has no palette buttons.");
     var knob = new NativeDial(3, resolve, steady, field => field == "contrast" ? "1.25" : null);
     Check(knob.Value is { Text: "1.25" }, "A native knob in a Primary bank has its value.");
+
+    screen.Clear();
+    double turned = fake.Moved("Gamma ring");
+    shownPalette = new(HasWheels: false, HasLog: false);
+    Dial("Gamma").Turn(1);
+    await Until(() => fake.Moved("Gamma ring") > turned && screen.SequenceEqual(["Primary"]), "A wheel opens the wheels on the screen when Resolve shows another palette.");
+    turned = fake.Moved("Gamma ring");
+    Dial("Gamma").Turn(1);
+    await Until(() => fake.Moved("Gamma ring") > turned && screen.SequenceEqual(["Primary"]), "It opens only once for each change on the screen.");
+    shownPalette = new(HasWheels: true, HasLog: false);
+    turned = fake.Moved("Gamma ring");
+    Dial("Gamma").Turn(1);
+    await Until(() => fake.Moved("Gamma ring") > turned && screen.SequenceEqual(["Primary"]), "Nothing opens while the wheels are shown.");
+    shownPalette = null;
 
     fake.Deaf = true;
     Dial("Tint").Turn(1);

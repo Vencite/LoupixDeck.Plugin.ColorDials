@@ -6,6 +6,12 @@ using LoupixDeck.PluginSdk;
 
 namespace LoupixDeck.Plugin.ColorDials.Resolve;
 
+/// <summary>The palette on the screen. There is a new one each time it changes.</summary>
+internal sealed class ShownPalette(bool HasWheels, bool HasLog)
+{
+    public bool Has(Bank bank) => bank.Id == "Log" ? HasLog : HasWheels;
+}
+
 /// <summary>
 /// Reads the numbers in Resolve's Primaries palette the way a screen reader does, because the panel connection
 /// does not carry them. Needs Color Wheels, Color Bars or Log Wheels open. While another program is in front the last
@@ -18,6 +24,9 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
     private const int SearchInterval = 400;
     private const int BackgroundInterval = 500;
     private const int LookupInterval = 2000;
+
+    /// <summary>How often the open palette is looked for again. A palette that was left still answers as if it were open.</summary>
+    private const int PaletteInterval = 1000;
 
     /// <summary>How long after a turn the numbers are read at full speed while another program is in front.</summary>
     private const int TurnSettles = 2000;
@@ -33,8 +42,15 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
     private static readonly Dictionary<string, string> BarFields = new(Shared);
     private static readonly Dictionary<string, string> LogFields = new(Shared) { ["lowRangeSlider"] = "low_range", ["highRangeSlider"] = "high_range" };
 
+    /// <summary>The palettes by the name Resolve's interface has for them inside.</summary>
+    private static readonly Dictionary<string, Dictionary<string, string>> Palettes = new()
+    {
+        ["threeWayColorWidget"] = WheelFields, ["primaryWidget"] = BarFields, ["LogGradeColorWidget"] = LogFields
+    };
+
     static PrimariesReader()
     {
+        LogFields.Remove("lumSlider");
         foreach (string channel in Channels[1..])
         {
             foreach (string wheel in new[] { "shadow", "midtone", "highlight" })
@@ -57,8 +73,17 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
     private volatile bool _forget;
     private int _started;
 
+    // Only the reading thread uses these.
+    private string? _palette = "";
+    private volatile ShownPalette? _shown;
+    private Bank? _open;
+    private string? _problem;
+
     /// <summary>When a dial was turned last, in milliseconds.</summary>
     public Func<long> LastTurn { get; init; } = () => long.MinValue / 2;
+
+    /// <summary>What Resolve shows now, or null while that is not known.</summary>
+    public ShownPalette? Shown => _enabled ? _shown : null;
 
     public bool Enabled
     {
@@ -75,9 +100,49 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
     {
         if (!_enabled || !OperatingSystem.IsWindows()) return null;
         _wanted[field] = true;
+        Start();
+        return IsLogLevel(field) ? LogLevel(field, Read) : _values.GetValueOrDefault(field);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private void Start()
+    {
         if (Interlocked.Exchange(ref _started, 1) == 0)
             new Thread(Run) { IsBackground = true, Name = "ColorDials values" }.Start();
-        return IsLogLevel(field) ? LogLevel(field, Read) : _values.GetValueOrDefault(field);
+    }
+
+    /// <summary>Opens a palette in Resolve's window with the button Resolve has for it.</summary>
+    public void Open(Bank bank)
+    {
+        if (bank.ScreenButton is null || !OperatingSystem.IsWindows()) return;
+        _open = bank;
+        Start();
+    }
+
+    /// <summary>Whether an automation id is the button. In dual screen mode Resolve has other ones, named "...InDSM".</summary>
+    internal static bool IsButton(string id, string button) => id[(id.LastIndexOf('.') + 1)..] is var name && (name == button || name == button + "InDSM");
+
+    private void OpenNow(IUIAutomation automation, Bank bank)
+    {
+        try
+        {
+            var ids = automation.CreateCacheRequest();
+            foreach (int property in new[] { Uia.AutomationIdProperty, Uia.IsOffscreenProperty, Uia.ToggleStateProperty }) ids.AddProperty(property);
+            var isCheckBox = automation.CreatePropertyCondition(Uia.ControlTypeProperty, Uia.CheckBoxType);
+            var button = Foreground.WindowsOf(Foreground.ProcessOf("Resolve")).SelectMany(window => Elements(automation, window, isCheckBox, ids))
+                .FirstOrDefault(element => IsButton(Id(element), bank.ScreenButton!) && !IsHidden(element));
+            if (button is null) log?.Info($"Resolve has no button for {bank.Name} on the screen now.");
+            // Pressing the button of an open palette could close it.
+            else if (button.GetCachedPropertyValue(Uia.ToggleStateProperty) is not 1)
+            {
+                (button.GetCurrentPattern(Uia.InvokePattern) as IUIAutomationInvokePattern)?.Invoke();
+                log?.Info($"Opened {bank.Name} on the screen.");
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or ArgumentException or UnauthorizedAccessException)
+        {
+            log?.Warn($"{bank.Name} could not be opened on the screen: {ex.Message}");
+        }
     }
 
     private static bool IsLogLevel(string field) => field.StartsWith("log", StringComparison.Ordinal) && field.EndsWith("_y", StringComparison.Ordinal);
@@ -111,33 +176,32 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
         {
             var automation = Uia.Create();
             Dictionary<string, IUIAutomationElement>? texts = null;
-            nint window = 0;
+            uint process = 0;
             long nextSearch = 0, nextBackground = 0, nextLookup = 0;
             while (!_stop.Wait(ReadInterval))
             {
+                if (Interlocked.Exchange(ref _open, null) is { } bank)
+                {
+                    OpenNow(automation, bank);
+                    nextSearch = nextBackground = 0;
+                }
                 if (_forget || !_enabled)
                 {
                     _forget = false;
-                    window = 0;
+                    _palette = "";
+                    _shown = null;
+                    process = 0;
                     texts = null;
                     Clear();
                     if (!_enabled) continue;
                 }
-                nint front = Foreground.Window;
-                bool inFront = front != 0 && (front == window || Foreground.Belongs(front, "Resolve"));
-                if (inFront && front != window)
+                if (process == 0)
                 {
-                    window = front;
-                    texts = null;
-                    nextSearch = 0;
-                }
-                // Resolve may be open behind another program since before the plugin started.
-                if (window == 0 && Environment.TickCount64 >= nextLookup)
-                {
+                    if (Environment.TickCount64 < nextLookup) continue;
                     nextLookup = Environment.TickCount64 + LookupInterval;
-                    window = Foreground.MainWindowOf("Resolve");
+                    if ((process = Foreground.ProcessOf("Resolve")) == 0) continue;
                 }
-                if (window == 0) continue;
+                bool inFront = Foreground.Is("Resolve");
                 if (!inFront && Environment.TickCount64 - LastTurn() > TurnSettles)
                 {
                     if (Environment.TickCount64 < nextBackground) continue;
@@ -145,11 +209,11 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
                 }
                 try
                 {
-                    if (texts is null)
+                    if (Environment.TickCount64 >= nextSearch)
                     {
-                        if (Environment.TickCount64 < nextSearch) continue;
-                        nextSearch = Environment.TickCount64 + SearchInterval;
-                        texts = Find(automation, automation.ElementFromHandle(window));
+                        (string? name, texts) = Find(automation, Foreground.WindowsOf(process));
+                        nextSearch = Environment.TickCount64 + (texts is null ? SearchInterval : PaletteInterval);
+                        Report(name, texts);
                         // Another palette shows other numbers. Those it does not have are not known any more.
                         if (texts is not null && _values.Keys.Where(field => !texts.ContainsKey(field)).ToArray() is { Length: > 0 } gone)
                         {
@@ -159,6 +223,7 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
                     }
                     if (texts is null || !Update(texts))
                     {
+                        if (texts is not null) nextSearch = Math.Min(nextSearch, Environment.TickCount64 + SearchInterval);
                         texts = null;
                         if (inFront) Clear();
                     }
@@ -166,14 +231,35 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
                 // The palette closed or was rebuilt while it was being read.
                 catch (Exception ex) when (ex is COMException or InvalidCastException or ArgumentException or UnauthorizedAccessException)
                 {
+                    if (texts is not null) nextSearch = Environment.TickCount64;
+                    else nextSearch = Environment.TickCount64 + SearchInterval;
+                    if (ex.Message != _problem) log?.Warn("Values could not be read from Resolve: " + (_problem = ex.Message));
                     texts = null;
                     if (inFront) Clear();
-                    else window = 0;
+                    else process = 0;
                 }
             }
         }
         catch (Exception ex) { log?.Error("Live values stopped.", ex); }
         finally { Clear(); }
+    }
+
+    /// <summary>Logs which palette the numbers come from, each time that changes.</summary>
+    private void Report(string? palette, Dictionary<string, IUIAutomationElement>? texts)
+    {
+        if (palette is not null) _problem = null;
+        if (palette == _palette) return;
+        _palette = palette;
+        _shown = new(HasWheels: palette is not null and not "LogGradeColorWidget", HasLog: palette == "LogGradeColorWidget");
+        if (palette is null || texts is null)
+        {
+            log?.Info("No palette with values is open in Resolve. Open Color Wheels, Color Bars or Log Wheels.");
+            return;
+        }
+        string[] missing = [.. Palettes[palette].Values.Where(field => field != "offset_y" && !texts.ContainsKey(field)).Distinct()];
+        string title = palette switch { "primaryWidget" => "Color Bars", "LogGradeColorWidget" => "Log Wheels", _ => "Color Wheels" };
+        log?.Info($"Values come from {title}: {texts.Count} found.");
+        if (missing.Length > 0) log?.Warn($"{title} has no value for: {string.Join(", ", missing)}.");
     }
 
     private void Clear()
@@ -201,7 +287,7 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
         return true;
     }
 
-    private static Dictionary<string, IUIAutomationElement>? Find(IUIAutomation automation, IUIAutomationElement window)
+    private static (string? Palette, Dictionary<string, IUIAutomationElement>? Texts) Find(IUIAutomation automation, List<nint> windows)
     {
         var ids = automation.CreateCacheRequest();
         ids.AddProperty(Uia.AutomationIdProperty);
@@ -212,13 +298,12 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
         var isCustom = automation.CreatePropertyCondition(Uia.ControlTypeProperty, Uia.CustomType);
         var isText = automation.CreatePropertyCondition(Uia.ControlTypeProperty, Uia.TextType);
 
-        foreach (var group in Items(window.FindAllBuildCache(Uia.Descendants, isGroup, ids)))
+        // By name only, so it does not matter where the palette is or how large the screen is.
+        foreach (var group in windows.SelectMany(window => Elements(automation, window, isGroup, ids)))
         {
             string id = Id(group);
-            var fields = id.EndsWith(".colorWheelsStackedWidget.threeWayColorWidget", StringComparison.Ordinal) ? WheelFields
-                : id.EndsWith(".colorWheelsStackedWidget.primaryWidget", StringComparison.Ordinal) ? BarFields
-                : id.EndsWith(".colorWheelsStackedWidget.LogGradeColorWidget", StringComparison.Ordinal) ? LogFields : null;
-            if (fields is null || IsHidden(group)) continue;
+            string name = id[(id.LastIndexOf('.') + 1)..];
+            if (!id.EndsWith(".colorWheelsStackedWidget." + name, StringComparison.Ordinal) || !Palettes.TryGetValue(name, out var fields) || IsHidden(group)) continue;
 
             var found = new Dictionary<string, IUIAutomationElement>();
             foreach (var control in Items(group.FindAllBuildCache(Uia.Descendants, isCustom, ids)))
@@ -229,9 +314,15 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
                     .FirstOrDefault(child => Number(child.GetCachedPropertyValue(Uia.NameProperty)) is not null);
                 if (text is not null) found.TryAdd(field, text);
             }
-            if (found.Count > 0) return found;
+            if (found.Count > 0) return (name, found);
         }
-        return null;
+        return (null, null);
+    }
+
+    private static IUIAutomationElement[] Elements(IUIAutomation automation, nint window, IUIAutomationCondition condition, IUIAutomationCacheRequest ids)
+    {
+        try { return [.. Items(automation.ElementFromHandle(window).FindAllBuildCache(Uia.Descendants, condition, ids))]; }
+        catch (COMException) { return []; } // This window just closed. The others still count.
     }
 
     private static string Id(IUIAutomationElement element) => element.GetCachedPropertyValue(Uia.AutomationIdProperty) as string ?? "";

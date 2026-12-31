@@ -51,7 +51,10 @@ internal sealed class DialStrips(IReadOnlyDictionary<string, DialCommand> dials,
     /// <summary>A name that fits beside a dial.</summary>
     internal static string Short(string name) => name.Replace(" Bal ", " ").Replace("Log ", "").Replace("Position ", "Pos ")
         .Replace("Color Boost", "Boost").Replace("Jump ", "").Replace("Frame Jog", "Jog").Replace("Crop Left", "Crop L")
-        .Replace("Crop Right", "Crop R").Replace("Crop Top", "Crop T").Replace("Crop Bottom", "Crop B");
+        .Replace("Crop Right", "Crop R").Replace("Crop Top", "Crop T").Replace("Crop Bottom", "Crop B")
+        .Replace("Sharpen ", "").Replace("Noise Luminance", "NR Lum").Replace("Noise Detail", "NR Detail").Replace("Noise Color", "NR Color")
+        .Replace("Single Pixel", "1 Pixel").Replace("Lightness", "L").Replace("Highlight ", "High ")
+        .Replace("Layer Opacity", "Opacity");
 
     internal static void Draw(IRenderCanvas canvas, Segment segment, int top, int width, int height)
     {
@@ -62,7 +65,7 @@ internal sealed class DialStrips(IReadOnlyDictionary<string, DialCommand> dials,
         if (segment.Level is { } level)
         {
             canvas.DrawArc(middle - ring / 2, center - ring / 2, ring, ring, 135, 270, height * 4 / 90, new(50, 50, 56));
-            canvas.DrawArc(middle - ring / 2, center - ring / 2, ring, ring, 135, (float)(270 * Math.Clamp(level, 0, 1)), height * 4 / 90, segment.Look.Color);
+            canvas.DrawArc(middle - ring / 2, center - ring / 2, ring, ring, 135, (float)(270 * Math.Clamp(level, 0, 1)), height * 4 / 90, segment.Look.Ring ?? segment.Look.Color);
         }
         // The frame of the device covers a few pixels at the edge, so names stay well inside.
         int inside = width * 45 / 60;

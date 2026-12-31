@@ -21,6 +21,8 @@ internal sealed class DialCommand : IAdjustmentCommand, ILiveCommand
     /// <summary>The icon of a dial, by a word in its id. The first match counts.</summary>
     private static readonly (string Word, string Icon)[] Icons =
     [
+        ("CaptureOne.Highlight", "\U000F0599"), ("CaptureOne.Shadow", "\U000F0594"), ("Clarity", "\U000F0EC9"), ("Structure", "\U000F050C"),
+        ("Sharpen", "\U000F0538"), ("Noise", "\U000F00B5"), ("Layer", "\U000F09FE"), ("Vignette", "\U000F0556"),
         ("Balance", "\U000F0E73"), ("Lift", "\U000F1396"), ("Gamma", "\U000F1396"), ("Gain", "\U000F1396"), ("Offset", "\U000F1396"),
         ("Contrast", "\U000F0197"), ("Saturation", "\U000F0E0C"), ("Hue", "\U000F0E0C"), ("Boost", "\U000F0E0C"), ("Temp", "\U000F050F"),
         ("Kelvin", "\U000F050F"), ("Tint", "\U000F0E0A"), ("Exposure", "\U000F00DF"), ("Bright", "\U000F00DF"), ("Highlight", "\U000F0599"),

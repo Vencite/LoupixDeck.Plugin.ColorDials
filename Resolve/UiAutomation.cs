@@ -8,8 +8,9 @@ namespace LoupixDeck.Plugin.ColorDials.Resolve;
 
 internal static class Uia
 {
-    public const int NameProperty = 30005, AutomationIdProperty = 30011, ControlTypeProperty = 30003, IsOffscreenProperty = 30022;
-    public const int TextType = 50020, CustomType = 50025, GroupType = 50026;
+    public const int NameProperty = 30005, AutomationIdProperty = 30011, ControlTypeProperty = 30003, IsOffscreenProperty = 30022, ToggleStateProperty = 30086;
+    public const int TextType = 50020, CustomType = 50025, GroupType = 50026, CheckBoxType = 50002;
+    public const int InvokePattern = 10000;
     public const int Children = 2, Descendants = 4;
 
     [SupportedOSPlatform("windows")]
@@ -74,4 +75,15 @@ internal interface IUIAutomationElement
     void SkipGetCurrentPropertyValueEx();
     [return: MarshalAs(UnmanagedType.Struct)]
     object? GetCachedPropertyValue(int property);
+    void SkipGetCachedPropertyValueEx();
+    void SkipGetCurrentPatternAs();
+    void SkipGetCachedPatternAs();
+    [return: MarshalAs(UnmanagedType.IUnknown)]
+    object? GetCurrentPattern(int pattern);
+}
+
+[ComImport, Guid("fb377fbe-8ea6-46d5-9c73-6499642d3059"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IUIAutomationInvokePattern
+{
+    void Invoke();
 }

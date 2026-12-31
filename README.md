@@ -83,6 +83,7 @@ Some palettes have more than six dials. **Dials 7-12** on a free palette button,
 2. For icons and rings beside the dials, set the side strip of the dial page to **Plugin** and choose **ColorDials**. Do this once for each dial page.
 3. Drag actions to the touch keys. They bring their own icon, color and name.
 4. For palettes, make a page with **Palette Button** 1 to 11 and a dial page with **Palette Dial** 1 to 6. Put a key that goes back on the last place. Then add LoupixDeck's go to page commands to the key that opens a palette.
+5. Resolve often shows one palette at a time, and only an open palette has values. Turning a wheel or Primaries dial opens its palette. To see the values before you turn, give the button that goes to your wheels page a second action, **Open Palette > Primary**.
 
 A black tile is not used by the open palette.
 
@@ -99,6 +100,7 @@ The Edit dials change the selected video clip, or the clip under the playhead wh
 - Resolve can have only one knob bank open, so a control from another bank takes a moment to respond.
 - HDR wheels, OFX and single R/G/B channels of Lift, Gamma and Gain are not available.
 - Capture One dials work only while Capture One is in front.
+- When a Resolve dial shows no value, the LoupixDeck log says which palette the values come from and which are missing.
 
 ## Development
 

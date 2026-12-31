@@ -73,6 +73,14 @@ internal sealed class ResolveApp : IPanelApp, IDisposable
         _ = Task.Run(WorkAsync);
     }
 
+    private ShownPalette? _openedFrom;
+
+    /// <summary>What Resolve shows on the screen, or null while that is not known.</summary>
+    public Func<ShownPalette?> Shown { get; init; } = () => null;
+
+    /// <summary>Opens a palette on the screen. The panel connection only changes what the knobs do.</summary>
+    public Action<Bank> ShowOnScreen { get; init; } = _ => { };
+
     public string AppName => "DaVinci Resolve";
     public bool IsConnected => _registered && _link is not null;
 
@@ -166,18 +174,37 @@ internal sealed class ResolveApp : IPanelApp, IDisposable
             string title = PanelAction.MenuTitle(menu);
             return await PressUntilAsync(work.Panel, menu, () => Title(work.Panel) == title, title).ConfigureAwait(false);
         }
+        bool hidden = IsHidden(work);
         var bank = work.Rule switch
         {
             BankRule.Current => null,
+            BankRule.AnyPrimary when hidden => Bank.Primary,
             BankRule.AnyPrimary when IsOpen(Bank.Primary) || IsOpen(Bank.PrimaryAdjust) => null,
             BankRule.AnyPrimary => Bank.Primary,
             _ => work.Bank
         };
-        if (bank is null || IsOpen(bank)) return true;
+        if (bank is null) return true;
+        if (hidden || (work.IsPress && work.Index < 0)) ShowOnScreen(bank);
+        if (IsOpen(bank)) return true;
         if (bank.Key is not { } key) return await FindAsync(bank).ConfigureAwait(false);
         string menuTitle = bank.Menu == Bank.MenuA ? "Master Menu A" : "Master Menu B";
         return await PressUntilAsync(Panel.Tools, bank.Menu, () => Title(Panel.Tools) == menuTitle, menuTitle).ConfigureAwait(false)
                && await PressUntilAsync(Panel.Tools, key, () => IsOpen(bank), bank.Title).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Whether Resolve shows another palette than the one a dial belongs to, so it has to be opened on the screen too.
+    /// True only once until the screen changes, because the screen is read a little later.
+    /// </summary>
+    private bool IsHidden(Work work)
+    {
+        if (work.Rule == BankRule.Current || Shown() is not { } shown) return false;
+        var bank = work.Rule == BankRule.AnyPrimary ? Bank.Primary : work.Bank;
+        if (bank is null || (bank != Bank.Primary && bank != Bank.PrimaryAdjust && bank.Id != "Log")) return false;
+        if (shown.Has(bank) || ReferenceEquals(shown, _openedFrom)) return false;
+        _openedFrom = shown;
+        _log?.Info($"Opens {bank.Name}, because Resolve shows another palette.");
+        return true;
     }
 
     private async Task<bool> FindAsync(Bank bank)

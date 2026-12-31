@@ -29,16 +29,16 @@ internal sealed record CaptureOneParameter(string Id, string Name, uint Number, 
         Percent("Clarity", 0x32, 100), Percent("Structure", 0x33, 100),
         new("Vignette", "Vignette", 0x37, -4, 4, 0.05, "0.00"),
         Balance("MasterX", "Master X", 0x0E), Balance("MasterY", "Master Y", 0x0F),
-        Balance("ShadowX", "Shadow X", 0x05), Balance("ShadowY", "Shadow Y", 0x06), Balance("ShadowLightness", "Shadow L", 0x07),
-        Balance("MidtoneX", "Midtone X", 0x08), Balance("MidtoneY", "Midtone Y", 0x09), Balance("MidtoneLightness", "Midtone L", 0x0A),
-        Balance("HighlightX", "Highl. X", 0x0B), Balance("HighlightY", "Highl. Y", 0x0C),
-        Balance("HighlightLightness", "Highl. L", 0x0D),
-        new("SharpenAmount", "Sharpen", 0x3F, 0, 1000, 5, "0"), new("SharpenRadius", "Sharp Rad.", 0x40, 0.2, 2.5, 0.05, "0.00"),
-        new("SharpenThreshold", "Sharp Thr.", 0x41, 0, 12, 0.1, "0.0"), Amount("SharpenHalo", "Halo", 0x22A),
-        Amount("NoiseLuminance", "Noise Lum", 0x42), Amount("NoiseDetail", "Noise Det.", 0x43),
-        Amount("NoiseColor", "Noise Col.", 0x44), Amount("NoiseSinglePixel", "Single Pix", 0x45),
+        Balance("ShadowX", "Shadow X", 0x05), Balance("ShadowY", "Shadow Y", 0x06), Balance("ShadowLightness", "Shadow Lightness", 0x07),
+        Balance("MidtoneX", "Midtone X", 0x08), Balance("MidtoneY", "Midtone Y", 0x09), Balance("MidtoneLightness", "Midtone Lightness", 0x0A),
+        Balance("HighlightX", "Highlight X", 0x0B), Balance("HighlightY", "Highlight Y", 0x0C),
+        Balance("HighlightLightness", "Highlight Lightness", 0x0D),
+        new("SharpenAmount", "Sharpen", 0x3F, 0, 1000, 5, "0"), new("SharpenRadius", "Sharpen Radius", 0x40, 0.2, 2.5, 0.05, "0.00"),
+        new("SharpenThreshold", "Sharpen Threshold", 0x41, 0, 12, 0.1, "0.0"), Amount("SharpenHalo", "Sharpen Halo", 0x22A),
+        Amount("NoiseLuminance", "Noise Luminance", 0x42), Amount("NoiseDetail", "Noise Detail", 0x43),
+        Amount("NoiseColor", "Noise Color", 0x44), Amount("NoiseSinglePixel", "Single Pixel", 0x45),
         Amount("GrainImpact", "Grain", 0x46), Amount("GrainSize", "Grain Size", 0x47),
-        Amount("LayerOpacity", "Layer Op.", 0x230), new("Zoom", "Zoom", 0x224, 0, 4, 0.05, "0.00")
+        Amount("LayerOpacity", "Layer Opacity", 0x230), new("Zoom", "Zoom", 0x224, 0, 4, 0.05, "0.00")
     ];
 
     private static CaptureOneParameter Percent(string id, uint number, double range) => new(id, id, number, -range, range, 1, "0.#");
@@ -46,15 +46,16 @@ internal sealed record CaptureOneParameter(string Id, string Name, uint Number, 
     private static CaptureOneParameter Amount(string id, string name, uint number) => new(id, name, number, 0, 100, 1, "0.#");
 }
 
-internal sealed record CaptureOneAction(string Id, string Name, string Icon, uint Number)
+/// <param name="Changes">Whether it changes the photo. Those have the orange of Capture One.</param>
+internal sealed record CaptureOneAction(string Id, string Name, string Icon, uint Number, string? Caption = null, bool Changes = false, string? Picture = null)
 {
     public static readonly IReadOnlyList<CaptureOneAction> All =
     [
-        new("SelectPrevious", "Previous Photo", "\U000F0141", 0x8D), new("SelectNext", "Next Photo", "\U000F0142", 0x8E),
-        new("BeforeAfter", "Before/After", "\U000F08C9", 0x252), new("ZoomToFit", "Zoom to Fit", "\U000F0293", 0xC4),
-        new("Crop", "Crop", "\U000F019E", 0x155), new("AutoAdjust", "Auto Adjust", "\U000F0068", 0x111),
-        new("CopyAdjustments", "Copy Adjustments", "\U000F018F", 0xFC), new("ApplyAdjustments", "Apply Adjustments", "\U000F0192", 0xFD),
-        new("ResetAdjustments", "Reset Adjustments", "\U000F0450", 0x112), new("Redo", "Redo", "\U000F044E", 0x78)
+        new("SelectPrevious", "Previous Photo", "\U000F0141", 0x8D, "Previous"), new("SelectNext", "Next Photo", "\U000F0142", 0x8E, "Next"),
+        new("BeforeAfter", "Before/After", "\U000F08C9", 0x252, Picture: "before-after"), new("ZoomToFit", "Zoom to Fit", "\U000F0EF6", 0xC4, "Zoom Fit"),
+        new("Crop", "Crop", "\U000F019E", 0x155), new("AutoAdjust", "Auto Adjust", "\U000F0068", 0x111, Changes: true),
+        new("CopyAdjustments", "Copy Adjustments", "\U000F09C6", 0xFC, "Copy"), new("ApplyAdjustments", "Apply Adjustments", "\U000F09B8", 0xFD, "Apply", true),
+        new("ResetAdjustments", "Reset Adjustments", "\U000F0450", 0x112, "Reset", true, "reset-all"), new("Redo", "Redo", "\U000F044E", 0x78)
     ];
 }
 

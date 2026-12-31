@@ -4,13 +4,13 @@ namespace LoupixDeck.Plugin.ColorDials.Commands;
 
 /// <summary>A button that runs one action. <paramref name="picture"/> is one of our own icons, for the tile.</summary>
 internal sealed class ActionCommand(string name, string displayName, string icon, Action run, string? description = null,
-    string? picture = null, string? caption = null, string? color = null)
+    string? picture = null, string? caption = null, string? color = null, string? back = null)
     : IPluginCommand
 {
     public CommandDescriptor Descriptor { get; } = new()
     {
         CommandName = "ColorDials." + name, DisplayName = displayName, Group = Groups.Name, Icon = icon,
-        Description = description, HiddenFromMenu = true, ButtonLayout = TileStyle.Layout(caption ?? displayName, icon, picture, color)
+        Description = description, HiddenFromMenu = true, ButtonLayout = TileStyle.Layout(caption ?? displayName, icon, picture, color, back)
     };
 
     public ButtonTargets SupportedTargets => ButtonTargets.All;

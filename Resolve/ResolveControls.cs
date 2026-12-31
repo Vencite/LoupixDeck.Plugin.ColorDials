@@ -14,6 +14,8 @@ internal sealed record Bank(string Id, string Name, string Title, int Menu, int?
     public string Icon { get; init; } = "\U000F1064";
     /// <summary>The picture on a tile, or null for <see cref="Icon"/>.</summary>
     public string? Picture { get; init; }
+    /// <summary>The name of the button that opens it on Resolve's Color page, or null when there is none.</summary>
+    public string? ScreenButton { get; init; }
     /// <summary>The title on the knobs, where it is not the same as on the keys.</summary>
     public string? KnobTitle { get; init; }
 
@@ -32,21 +34,21 @@ internal sealed record Bank(string Id, string Name, string Title, int Menu, int?
     public const int MenuA = 12;
     public const int MenuB = 13;
 
-    public static readonly Bank Primary = new("Primary", "Primary", "Primary", MenuA, 1);
-    public static readonly Bank PrimaryAdjust = new("PrimaryAdjust", "Primary Adjust", "Primary Adj", MenuA, 7);
+    public static readonly Bank Primary = new("Primary", "Primary", "Primary", MenuA, 1) { ScreenButton = "btnColorWheels" };
+    public static readonly Bank PrimaryAdjust = new("PrimaryAdjust", "Primary Adjust", "Primary Adj", MenuA, 7) { ScreenButton = "btnColorWheels" };
     /// <summary>Banks whose knobs are reached through the numbered native dials.</summary>
     public static readonly IReadOnlyList<Bank> Tools =
     [
-        new("Log", "Log", "Log", MenuA, 2) { Icon = "\U000F0EC3", Picture = "log" },
-        new("Curves", "Curves", "Curves", MenuA, 3) { Icon = "\U000F0FA7", Picture = "curves" },
-        new("Qualifier", "Qualifier", "HSL Qualifier", MenuB, 0) { Icon = "\U000F020A" },
-        new("QualifierFine", "Qualifier Fine", "HSL Qualifier 2", MenuB, 1) { Icon = "\U000F020A" },
-        new("Windows", "Power Windows", "PowerWindow", MenuB, 2) { Icon = "\U000F0556", Picture = "window" },
-        new("Blur", "Blur", "Blur", MenuB, 3) { Icon = "\U000F0E0A" },
-        new("Key", "Key", "Key", MenuB, 4) { Icon = "\U000F0DD6" },
-        new("Sizing", "Sizing", "Input Sizing", MenuA, 0) { Icon = "\U000F0A68" },
-        new("HighClip", "High Clip", "H Clip", MenuA, null) { Icon = "\U000F0795", Picture = "high-clip" },
-        new("LowClip", "Low Clip", "L Clip", MenuA, null) { Icon = "\U000F0792", Picture = "low-clip" },
+        new("Log", "Log", "Log", MenuA, 2) { ScreenButton = "btnColorWheels", Icon = "\U000F0EC3", Picture = "log" },
+        new("Curves", "Curves", "Curves", MenuA, 3) { ScreenButton = "btnCurves", Icon = "\U000F0FA7", Picture = "curves" },
+        new("Qualifier", "Qualifier", "HSL Qualifier", MenuB, 0) { ScreenButton = "btnQualifier", Icon = "\U000F020A" },
+        new("QualifierFine", "Qualifier Fine", "HSL Qualifier 2", MenuB, 1) { ScreenButton = "btnQualifier", Icon = "\U000F020A" },
+        new("Windows", "Power Windows", "PowerWindow", MenuB, 2) { ScreenButton = "btnWindow", Icon = "\U000F0556", Picture = "window" },
+        new("Blur", "Blur", "Blur", MenuB, 3) { ScreenButton = "btnBlur", Icon = "\U000F0E0A" },
+        new("Key", "Key", "Key", MenuB, 4) { ScreenButton = "btnKey", Icon = "\U000F0DD6" },
+        new("Sizing", "Sizing", "Input Sizing", MenuA, 0) { ScreenButton = "btnSizing", Icon = "\U000F0A68" },
+        new("HighClip", "High Clip", "H Clip", MenuA, null) { ScreenButton = "btnCurves", Icon = "\U000F0795", Picture = "high-clip" },
+        new("LowClip", "Low Clip", "L Clip", MenuA, null) { ScreenButton = "btnCurves", Icon = "\U000F0792", Picture = "low-clip" },
         new("Nodes", "Nodes", "Node", MenuA, 6) { KnobTitle = "", Icon = "\U000F0718", Picture = "node" },
         new("Gallery", "Gallery", "Gallery/Wipe Position", MenuB, 7) { Icon = "\U000F02EF" },
         new("Version", "Version", "Version/Grade Memory", MenuB, 6) { Icon = "\U000F02DA" }

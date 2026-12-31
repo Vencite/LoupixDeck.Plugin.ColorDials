@@ -26,9 +26,9 @@ internal static class TileStyle
     /// </summary>
     /// <param name="icon">The glyph to show when there is no picture.</param>
     /// <param name="picture">One of our own pictures.</param>
-    public static ButtonLayoutDescriptor Layout(string caption, string icon, string? picture = null, string? color = null) => new()
+    public static ButtonLayoutDescriptor Layout(string caption, string icon, string? picture = null, string? color = null, string? back = null) => new()
     {
-        Mode = ButtonLayoutMode.Custom, BackgroundColor = BackHex,
+        Mode = ButtonLayoutMode.Custom, BackgroundColor = back ?? BackHex,
         Layers =
         [
             new()

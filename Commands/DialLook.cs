@@ -3,8 +3,11 @@ using LoupixDeck.PluginSdk;
 namespace LoupixDeck.Plugin.ColorDials.Commands;
 
 /// <summary>The icon and color of a dial on the side strip.</summary>
-internal sealed record DialLook(string Icon, PluginColor Color)
+/// <param name="Ring">The color of the value ring, where it is not the color of the icon.</param>
+internal sealed record DialLook(string Icon, PluginColor Color, PluginColor? Ring = null)
 {
+    private const string CaptureOne = "CaptureOne.";
+
     private static readonly PluginColor Violet = new(176, 140, 255), Teal = new(60, 207, 192), Yellow = new(255, 210, 74), Gray = new(200, 200, 208),
         Orange = new(255, 156, 60), Pink = new(255, 120, 180), Red = new(255, 100, 88), Green = new(126, 217, 87), Blue = new(90, 174, 240);
 
@@ -33,13 +36,14 @@ internal sealed record DialLook(string Icon, PluginColor Color)
         ("Width|Aspect|Ratio", "arrow-expand-horizontal", Orange), ("Height", "arrow-expand-vertical", Violet), ("Size", "resize", Yellow),
         ("Pitch", "axis-x-rotate-clockwise", Red), ("Yaw", "axis-y-rotate-clockwise", Green), ("Opacity", "circle-opacity", Violet),
         ("Cuts", "content-cut", Orange), ("Markers", "bookmark-outline", Pink), ("Jog", "filmstrip", Teal),
-        ("Grain|Noise", "grain", Gray), ("Sharp|Halo", "triangle-outline", Gray), ("Vignette", "vignette", Gray)
+        ("Grain|Noise", "grain", Gray), ("Sharp|Halo", "triangle-outline", Gray)
     ];
 
     /// <param name="words">The id of the dial, or the name Resolve gave it.</param>
     /// <param name="place">The place on the deck, for the color of a dial nobody knows.</param>
     public static DialLook Of(string words, int place)
     {
+        if (words.StartsWith(CaptureOne, StringComparison.Ordinal)) return CaptureOneLook.Of(words[CaptureOne.Length..]);
         var color = ByPlace[place % ByPlace.Length];
         var (_, icon, known) = Looks.FirstOrDefault(look => look.Words.Split('|').Any(word => $" {words} ".Contains(word, StringComparison.Ordinal)));
         if (icon is null) return new("knob", color);

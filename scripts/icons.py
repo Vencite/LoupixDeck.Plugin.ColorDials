@@ -57,6 +57,15 @@ ICONS = {
     "window": '<ellipse cx="12" cy="12" rx="10" ry="7.500" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="2.6 2"/>'
               '<ellipse cx="12" cy="12" rx="6" ry="4" fill="#fff"/>',
     "node": box(4.5, 5.5, 15, 13) + line("M4.500 15h15", 1.2) + fill("M0.8 8.200l3 2-3 2z") + '<rect x="20.4" y="8.600" width="3" height="3" fill="#fff"/>',
+    # Capture One
+    "histogram": fill("M2 20V13L7 7l4 4 6-7 5 8v8z"),
+    "color-circles": ring(12, 8, 5.2) + ring(7.700, 15.200, 5.2) + ring(16.300, 15.200, 5.2),
+    **{f"tone-{name}": "".join(f'<rect x="{2 + 5.3 * bar}" y="{16 - 4 * bar}" width="3.900" height="{5 + 4 * bar}" fill="#fff" opacity="{1 if bar == at else .3}"/>' for bar in range(4))
+       for at, name in enumerate(("black", "shadow", "highlight", "white"))},
+    "vignette": fill("M2 4h20v16H2zM12 6.500C7.500 6.500 4.500 9 4.500 12s3 5.500 7.500 5.500 7.500-2.500 7.500-5.500-3-5.500-7.500-5.500z", 'fill-rule="evenodd"'),
+    "single-pixel": box(2.5, 2.5, 19, 19, 1.5) + '<rect x="9" y="9" width="6" height="6" fill="#fff"/>',
+    "before-after": box(1.5, 5, 8, 14) + line("M12 2v20", 1.6) + '<rect x="14" y="4.200" width="9" height="15.600" fill="#fff"/>',
+    "reset-all": line("M4 4v9", 2) + line("M12.500 4L7.500 8.500l5 4.500M8 8.500h6a5.500 5.500 0 0 1 0 11H9", 2),
     # Windows
     "linear": '<rect x="4" y="4" width="16" height="16" fill="none" stroke="#fff" stroke-width="2.4"/>',
     "circle": ring(12, 12, 8, 2.4),
@@ -98,7 +107,7 @@ def main():
     glyphs, characters, em = font.getGlyphSet(), font.getBestCmap(), font["head"].unitsPerEm
     code = "".join(path.read_text() for folder in ("", "Commands", "Resolve", "CaptureOne") for path in (ROOT / folder).glob("*.cs"))
     wanted = {match: int(match, 16) for match in re.findall(r"\\U000(F[0-9A-F]{4})", code)}
-    looks = "".join((ROOT / "Commands" / file).read_text() for file in ("KeyLook.cs", "DialLook.cs"))
+    looks = "".join((ROOT / "Commands" / file).read_text() for file in ("KeyLook.cs", "DialLook.cs", "CaptureOneLook.cs"))
     wanted |= {name: codes[name] for name in re.findall(r'"([a-z0-9-]+)"', looks) if name in codes and name not in ICONS}
     for name, character in wanted.items():
         pen = SVGPathPen(glyphs)
