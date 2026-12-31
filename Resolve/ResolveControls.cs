@@ -77,17 +77,36 @@ internal sealed record ResolveControl(string Id, string Name, ControlKind Kind, 
 
 internal sealed class ResolveDial(ResolveControl control, ResolveApp app, Motion motion, Func<string, string?> read) : IDial
 {
+    /// <summary>Degrees, worked out from the RGB values Resolve showed and the Rec.709 layout of its wheel.</summary>
+    private const double AcrossAngle = 25, UpAngle = 13;
+
     public string Id => control.Id;
     public string Name => control.Name;
 
-    public void Turn(int ticks) => app.Turn(control.Panel, control.Encoder, control.Bank, BankRule,
-        motion.Shape(Id, ticks) * app.StepFor(control.Kind));
+    public void Turn(int ticks)
+    {
+        double amount = motion.Shape(Id, ticks) * app.StepFor(control.Kind);
+        if (control.Kind != ControlKind.Balance)
+        {
+            app.Turn(control.Panel, control.Encoder, control.Bank, BankRule, amount);
+            return;
+        }
+        // The ball's X axis runs from green to blue and Y toward red, which is slanted on Resolve's wheel.
+        // The two are not at a right angle there, so each needs its own correction to go straight across or up.
+        int x = control.Encoder / 3 * 3;
+        bool across = control.Encoder == x;
+        var (sin, cos) = Math.SinCos((across ? AcrossAngle : UpAngle) * Math.PI / 180);
+        app.Turn(control.Panel, x, control.Bank, BankRule, amount * (across ? cos : sin));
+        app.Turn(control.Panel, x + 1, control.Bank, BankRule, amount * (across ? -sin : cos));
+    }
 
     public void Reset() => app.Press(control.Panel, control.ResetButton, control.Bank, BankRule);
 
     private BankRule BankRule => control.Bank is null ? BankRule.AnyPrimary : BankRule.Exact;
 
-    public AdjustmentValue? Value =>
+    public AdjustmentValue? Value => ValueOf(control, app, read);
+
+    public static AdjustmentValue? ValueOf(ResolveControl control, ResolveApp app, Func<string, string?> read) =>
         app.IsConnected && read(control.Field) is { } text
         && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
             ? new(Math.Clamp((value - control.Low) / (control.High - control.Low), 0, 1), control.Prefix + text)
@@ -95,12 +114,16 @@ internal sealed class ResolveDial(ResolveControl control, ResolveApp app, Motion
 }
 
 /// <summary>One of the twelve knobs of whichever bank Resolve has open, named by Resolve itself.</summary>
-internal sealed class NativeDial(int knob, ResolveApp app, Motion motion) : IDial
+internal sealed class NativeDial(int knob, ResolveApp app, Motion motion, Func<string, string?> read) : IDial
 {
     public string Id => $"Native{knob + 1}";
     public string Name => app.KnobLabel(knob) is { Length: > 0 } label ? label : "-";
     public void Turn(int ticks) =>
         app.Turn(Panel.Knobs, knob, null, BankRule.Current, motion.Shape(Id, ticks) * app.StepFor(ControlKind.Knob));
     public void Reset() => app.Press(Panel.Knobs, knob, null, BankRule.Current);
-    public AdjustmentValue? Value => null;
+
+    /// <summary>Only the Primary banks have numbers that can be read.</summary>
+    public AdjustmentValue? Value => app.BankTitle is var title && ResolveControl.All.FirstOrDefault(control =>
+        control.Panel == Panel.Knobs && control.Encoder == knob && control.Bank?.Title == title) is { } control
+        ? ResolveDial.ValueOf(control, app, read) : null;
 }

@@ -63,7 +63,8 @@ internal sealed class DialCommand : IAdjustmentCommand, ILiveCommand
     {
         var dial = _dial();
         var value = dial.Value;
-        // Text without a position is drawn alone in the whole segment, which leaves room for the name.
-        return _showsName ? new(null, value?.Text is { } text ? $"{dial.Name} {text}" : dial.Name) : new(value, value?.Text);
+        if (!_showsName) return new(value, value?.Text);
+        // Without a value only the name is reported, so the host draws no empty bar or arc.
+        return value is { } known ? new(known with { Text = $"{dial.Name} {known.Text}" }, null) : new(null, dial.Name);
     }
 }

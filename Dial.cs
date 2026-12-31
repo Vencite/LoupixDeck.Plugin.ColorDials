@@ -19,7 +19,7 @@ internal sealed class Motion(Func<long> milliseconds)
     private readonly Dictionary<string, long> _lastTurn = [];
     private volatile bool _fine;
 
-    public double FineFactor { get; set; } = 0.2;
+    public double FineFactor { get; set; } = 0.5;
     public double Acceleration { get; set; } = 1;
     public bool Fine { get => _fine; set => _fine = value; }
 

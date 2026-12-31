@@ -37,7 +37,7 @@ Put any dial from **ColorDials - Color** on a dial. To get everything on one pag
 
 ## Current limitations
 
-- Resolve values are read from the Primaries palette. Resolve must be in front with Color Wheels or Color Bars open. The dials work without it.
+- Resolve values are read from the Primaries palette. Color Wheels or Color Bars must be open. While Resolve is in the background the last values stay on the dials.
 - Resolve can have only one knob bank open, so a control from another bank takes a moment to respond.
 - HDR wheels, OFX and single R/G/B channels of Lift, Gamma and Gain are not available.
 - Capture One dials work only while Capture One is in front.

@@ -74,7 +74,7 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage
     {
         var controls = ResolveControl.All.ToDictionary(control => control.Id,
             control => (IDial)new ResolveDial(control, resolve, _motion, reader.Read));
-        NativeDial[] native = [.. Enumerable.Range(0, 12).Select(knob => new NativeDial(knob, resolve, _motion))];
+        NativeDial[] native = [.. Enumerable.Range(0, 12).Select(knob => new NativeDial(knob, resolve, _motion, reader.Read))];
         _captureOneDials = [.. CaptureOneParameter.All.Select(parameter => new CaptureOneDial(parameter, captureOne, _motion))];
 
         _banks = new(
@@ -149,6 +149,7 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage
 
     private void ConnectionChanged()
     {
+        if (_resolve?.IsConnected != true) _reader?.Forget();
         _host?.SetAvailable(_resolve?.IsConnected == true || _captureOne?.IsConnected == true);
         _host?.RequestSettingsRefresh();
         Changed();
@@ -187,15 +188,15 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage
         },
         new() { Key = "sensitivityHeading", Kind = PluginSettingKind.Heading, Label = "Sensitivity" },
         Percent("knobs", "Knobs (%)", 100, "Contrast, saturation and the other single controls."),
-        Percent("wheels", "Lift, Gamma, Gain (%)", 100, ""),
-        Percent("balance", "Color balance (%)", 100, ""),
+        Percent("wheelSpeed", "Lift, Gamma, Gain (%)", 100, ""),
+        Percent("balanceSpeed", "Color balance (%)", 100, ""),
         Percent("captureOne", "Capture One (%)", 100, ""),
-        Percent("fine", "Fine adjust (%)", 20, "Size of a step while Fine Adjust is on."),
+        Percent("fine", "Fine adjust (%)", 50, "Size of a step while Fine Adjust is on."),
         Percent("acceleration", "Acceleration (%)", 100, "How much faster a quick turn moves. 0 turns it off."),
         new()
         {
             Key = "liveValues", Label = "Show DaVinci Resolve values", Kind = PluginSettingKind.Toggle, DefaultValue = true,
-            Description = "Reads the numbers from the Primaries palette. Resolve must be in front with Color Wheels or Color Bars open."
+            Description = "Reads the numbers from the Primaries palette. Color Wheels or Color Bars must be open."
         }
     ];
 
@@ -213,13 +214,14 @@ public sealed class ColorDialsPlugin : LoupixPlugin, IPluginSettingsPage
 
     private void ApplySettings()
     {
-        const double countsPerStep = 4;
+        // Encoder counts for one step. The wheels need far more of them than the knobs for a visible change.
+        const double knobCounts = 4, wheelCounts = 40;
         double Read(string key, long normal) => Math.Clamp(_host!.Settings.Get(key, normal), 0, 1000) / 100.0;
-        _resolve!.KnobStep = countsPerStep * Read("knobs", 100);
-        _resolve.WheelStep = countsPerStep * Read("wheels", 100);
-        _resolve.BalanceStep = countsPerStep * Read("balance", 100);
+        _resolve!.KnobStep = knobCounts * Read("knobs", 100);
+        _resolve.WheelStep = wheelCounts * Read("wheelSpeed", 100);
+        _resolve.BalanceStep = wheelCounts * Read("balanceSpeed", 100);
         _captureOne!.Sensitivity = Read("captureOne", 100);
-        _motion.FineFactor = Read("fine", 20);
+        _motion.FineFactor = Read("fine", 50);
         _motion.Acceleration = Read("acceleration", 100);
         _reader!.Enabled = _host!.Settings.Get("liveValues", true);
     }

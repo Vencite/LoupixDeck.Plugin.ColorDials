@@ -8,13 +8,15 @@ namespace LoupixDeck.Plugin.ColorDials.Resolve;
 
 /// <summary>
 /// Reads the numbers in Resolve's Primaries palette the way a screen reader does, because the panel connection
-/// does not carry them. Works while Resolve is in front and the palette shows Color Wheels or Color Bars.
+/// does not carry them. Needs Color Wheels or Color Bars open. While another program is in front the last
+/// numbers stay, and are still updated if Windows can reach the palette.
 /// Has its own thread, so a slow answer never holds up a dial.
 /// </summary>
 internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDisposable
 {
     private const int ReadInterval = 80;
     private const int SearchInterval = 2000;
+    private const int BackgroundInterval = 500;
 
     private static readonly string[] Channels = ["y", "r", "g", "b"];
     private static readonly Dictionary<string, string> Shared = new()
@@ -41,6 +43,7 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
     private readonly ConcurrentDictionary<string, bool> _wanted = new();
     private readonly ManualResetEventSlim _stop = new();
     private volatile bool _enabled = true;
+    private volatile bool _forget;
     private int _started;
 
     public bool Enabled
@@ -63,6 +66,13 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
         return _values.GetValueOrDefault(field);
     }
 
+    /// <summary>Drops the numbers, because Resolve closed.</summary>
+    public void Forget()
+    {
+        _forget = true;
+        Clear();
+    }
+
     public void Dispose() => _stop.Set();
 
     [SupportedOSPlatform("windows")]
@@ -73,19 +83,31 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
             var automation = Uia.Create();
             Dictionary<string, IUIAutomationElement>? texts = null;
             nint window = 0;
-            long nextSearch = 0;
+            long nextSearch = 0, nextBackground = 0;
             while (!_stop.Wait(ReadInterval))
             {
-                nint front = _enabled ? Foreground.Window : 0;
-                if (front == 0 || (front != window && !Foreground.Belongs(front, "Resolve")))
+                if (_forget || !_enabled)
                 {
+                    _forget = false;
                     window = 0;
                     texts = null;
                     Clear();
-                    continue;
+                    if (!_enabled) continue;
                 }
-                if (front != window) nextSearch = 0;
-                window = front;
+                nint front = Foreground.Window;
+                bool inFront = front != 0 && (front == window || Foreground.Belongs(front, "Resolve"));
+                if (inFront && front != window)
+                {
+                    window = front;
+                    texts = null;
+                    nextSearch = 0;
+                }
+                if (window == 0) continue;
+                if (!inFront)
+                {
+                    if (Environment.TickCount64 < nextBackground) continue;
+                    nextBackground = Environment.TickCount64 + BackgroundInterval;
+                }
                 try
                 {
                     if (texts is null)
@@ -97,14 +119,14 @@ internal sealed class PrimariesReader(IPluginLogger? log, Action changed) : IDis
                     if (texts is null || !Update(texts))
                     {
                         texts = null;
-                        Clear();
+                        if (inFront) Clear();
                     }
                 }
                 // The palette closed or was rebuilt while it was being read.
                 catch (Exception ex) when (ex is COMException or InvalidCastException or ArgumentException or UnauthorizedAccessException)
                 {
                     texts = null;
-                    Clear();
+                    if (inFront) Clear();
                 }
             }
         }

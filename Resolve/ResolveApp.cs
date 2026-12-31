@@ -71,8 +71,8 @@ internal sealed class ResolveApp : IPanelApp, IDisposable
 
     /// <summary>Encoder counts for one step of a dial.</summary>
     public double KnobStep { get; set; } = 4;
-    public double WheelStep { get; set; } = 4;
-    public double BalanceStep { get; set; } = 4;
+    public double WheelStep { get; set; } = 40;
+    public double BalanceStep { get; set; } = 40;
 
     public double StepFor(ControlKind kind) => kind switch
     {

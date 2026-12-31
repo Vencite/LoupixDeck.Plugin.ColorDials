@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using LoupixDeck.Plugin.ColorDials;
 using LoupixDeck.Plugin.ColorDials.CaptureOne;
+using LoupixDeck.Plugin.ColorDials.Commands;
 using LoupixDeck.Plugin.ColorDials.Resolve;
 using LoupixDeck.Plugin.ColorDials.Tangent;
 using LoupixDeck.PluginSdk;
@@ -34,7 +35,7 @@ clock += 5;
 Check(motion.Shape("a", 1) == 3, "Fast steps are accelerated.");
 motion.Fine = true;
 clock += 5;
-Check(motion.Shape("a", 2) == 0.4, "Fine mode ignores speed.");
+Check(motion.Shape("a", 2) == 1, "Fine mode ignores speed.");
 motion.Fine = false;
 
 int port = FreePort();
@@ -54,7 +55,11 @@ using (var fake = await FakeResolve.ConnectAsync(port))
     Dial("Contrast").Turn(2);
     await Until(() => fake.Moved("Primary/Contrast") == 8, "A knob in the open bank turns.");
     Dial("Gain").Turn(-1);
-    await Until(() => fake.Moved("Gain ring") == -4, "A wheel turns.");
+    await Until(() => fake.Moved("Gain ring") == -40, "A wheel turns.");
+    Dial("LiftBalanceX").Turn(1);
+    await Until(() => fake.Moved("ball 0") == 36.252 && fake.Moved("ball 1") == -16.905, "Balance X is straightened.");
+    Dial("GammaBalanceY").Turn(1);
+    await Until(() => fake.Moved("ball 3") == 8.998 && fake.Moved("ball 4") == 38.975, "Balance Y is straightened.");
     for (int turn = 0; turn < 5; turn++) Dial("Temperature").Turn(1);
     await Until(() => fake.Moved("Primary Adj/Temp") == 20, "Turns made while the bank opens add up.");
     Check(fake.Bank == "Primary Adj", "The right bank was opened.");
@@ -67,11 +72,21 @@ using (var fake = await FakeResolve.ConnectAsync(port))
     resolve.Open(Bank.Tools.First(bank => bank.Id == "Log"));
     await Until(() => fake.Bank == "Log", "A palette opens.");
     Dial("Lift").Turn(1);
-    await Until(() => fake.Bank == "Primary" && fake.Moved("Lift ring") == 4, "Lift leaves the Log bank first.");
+    await Until(() => fake.Bank == "Primary" && fake.Moved("Lift ring") == 40, "Lift leaves the Log bank first.");
 
     resolve.Run(PanelAction.All.First(action => action.Id == "NextNode"));
     await Until(() => fake.Pressed.Contains("Menu B/10"), "A node action goes through its menu.");
     Check(Dial("Contrast").Value is { Text: "1.25", Normalized: 0.625 }, "A value has text and a position.");
+    var context = new CommandContext { Parameters = [], Target = ButtonTargets.RotaryEncoder, Host = null! };
+    string? number = "1.25";
+    var bankDial = new DialCommand("t", "t", "t", "t", "t", () => new ResolveDial(ResolveControl.Get("Contrast"), resolve, steady, _ => number));
+    Check(bankDial.GetValue(context) is { Text: "Contrast 1.25", Normalized: 0.625 }, "A bank dial has a name, a number and a position.");
+    number = "1.30";
+    Check(bankDial.IsStale(), "A changed number asks for a redraw.");
+    number = null;
+    Check(bankDial.GetValue(context) is null && bankDial.GetValueText(context) == "Contrast", "Without a number only the name is shown.");
+    var knob = new NativeDial(3, resolve, steady, field => field == "contrast" ? "1.25" : null);
+    Check(knob.Value is { Text: "1.25" }, "A native knob in a Primary bank has its value.");
 
     fake.Deaf = true;
     Dial("Tint").Turn(1);
