@@ -2,7 +2,15 @@
   <img src="icon.png" alt="ColorDials logo" width="128">
 </p>
 
-# ColorDials for LoupixDeck
+<h1 align="center">ColorDials for LoupixDeck</h1>
+
+<p align="center">
+  <a href="https://github.com/Vencite/LoupixDeck.Plugin.ColorDials/releases"><img src="https://img.shields.io/github/v/release/Vencite/LoupixDeck.Plugin.ColorDials?style=flat-square&label=version&color=4d6bff" alt="Latest version"></a>
+  <a href="https://github.com/RadiatorTwo/LoupixDeck"><img src="https://img.shields.io/badge/LoupixDeck-1.72%2B-2a2a32?style=flat-square" alt="LoupixDeck 1.72 or later"></a>
+  <img src="https://img.shields.io/badge/platform-Windows-2a2a32?style=flat-square" alt="Windows">
+  <a href="https://github.com/Vencite/LoupixDeck.Plugin.ColorDials/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Vencite/LoupixDeck.Plugin.ColorDials/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2a2a32?style=flat-square" alt="MIT license"></a>
+</p>
 
 Grade in **DaVinci Resolve** and edit photos in **Capture One** with the dials of your Loupedeck.
 
